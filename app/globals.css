@@ -1,26 +1,79 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@source "../app/**/*.{ts,tsx,js,jsx,mdx}";
+@source "../components/**/*.{ts,tsx,js,jsx,mdx}";
+@source "../lib/**/*.{ts,tsx,js,jsx,mdx}";
+
+@theme {
+  /* Colors */
+  --color-primary: #1C2951;
+  --color-primary-light: #2D4070;
+  --color-primary-surface: #EBF0FF;
+  --color-accent: #E8A020;
+  --color-accent-light: #FFF3D6;
+  --color-accent-dark: #C47E10;
+  --color-background: #F5F3EF;
+  --color-surface: #FFFFFF;
+  --color-surface-variant: #EEEDF0;
+  --color-text-primary: #1A1A2E;
+  --color-text-secondary: #4F5369;
+  --color-text-tertiary: #9298A8;
+  --color-success: #2D9B4E;
+  --color-success-surface: #E8F5EE;
+  --color-warning: #F59E0B;
+  --color-warning-surface: #FFF8E6;
+  --color-error: #E63946;
+  --color-error-surface: #FDECEE;
+  --color-divider: #E8E9ED;
+
+  /* Font */
+  --font-sans: var(--font-poppins), sans-serif;
+
+  /* Border Radius */
+  --radius-card: 12px;
+  --radius-button: 12px;
+  --radius-input: 10px;
+  --radius-modal: 20px;
+  --radius-sheet: 24px;
+  --radius-pill: 100px;
+
+  /* Shadows */
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.04);
+  --shadow-card-md: 0 2px 8px rgb(0 0 0 / 0.08);
+  --shadow-modal: 0 20px 60px rgb(0 0 0 / 0.15);
+  --shadow-sidebar: 2px 0 8px rgb(0 0 0 / 0.08);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  height: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: #F5F3EF;
+  color: #1A1A2E;
+  font-family: var(--font-poppins), sans-serif;
+  font-style: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+em,
+i {
+  font-style: normal !important;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #EEEDF0;
+}
+::-webkit-scrollbar-thumb {
+  background: #9298A8;
+  border-radius: 100px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #4F5369;
 }
