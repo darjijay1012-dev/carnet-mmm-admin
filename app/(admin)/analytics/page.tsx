@@ -1,94 +1,181 @@
 "use client";
 
 import { useState } from "react";
+import { Download } from "lucide-react";
+import toast from "react-hot-toast";
+
 import { SectionHeader } from "@/components/shared/section-header";
+import { EmptyState } from "@/components/shared/empty-state";
 import { RevenueLineChart } from "@/components/charts/revenue-line-chart";
 import { RevenueBarChart } from "@/components/charts/revenue-bar-chart";
 import { PaymentStackedChart } from "@/components/charts/payment-stacked-chart";
-import { formatINR } from "@/lib/utils/currency";
 import {
-  analyticsKpis,
-  dailyRevenueData,
-  categoryRevenueData,
-  topProductsAnalytics,
-  prepaidVsCodData,
-} from "@/lib/mock/analytics-data";
+  AnalyticsRange,
+  exportAnalytics,
+  useAnalyticsKpis,
+  useCategoryShare,
+  useCustomerAcquisition,
+  useDailyRevenue,
+  usePaymentSplit,
+  useTopProducts,
+} from "@/lib/api/analytics";
+import { formatINR } from "@/lib/utils/currency";
+import { formatDate } from "@/lib/utils/date";
 
-const newVsReturningData = [
-  { name: "Returning", value: 68, revenue: 84864, color: "#1C2951" },
-  { name: "New", value: 32, revenue: 39936, color: "#E8A020" },
+const PERIODS: { key: "7D" | "30D" | "90D"; range: AnalyticsRange }[] = [
+  { key: "7D", range: "7d" },
+  { key: "30D", range: "30d" },
+  { key: "90D", range: "90d" },
 ];
 
 export default function AnalyticsPage() {
   const [period, setPeriod] = useState<"7D" | "30D" | "90D">("30D");
+  const [from, setFrom] = useState<string>("");
+  const [to, setTo] = useState<string>("");
+  const [exporting, setExporting] = useState(false);
 
-  const chartData = dailyRevenueData.map((d) => ({
-    date: d.date,
-    current: d.current,
-    previous: d.previous,
-    revenue: d.current,
-  }));
+  const range = PERIODS.find((p) => p.key === period)!.range;
+  const args = from && to ? { from, to, range: "custom" as AnalyticsRange } : { range };
+
+  const kpis = useAnalyticsKpis(args);
+  const daily = useDailyRevenue(args);
+  const categoryShare = useCategoryShare(args);
+  const topProducts = useTopProducts({ ...args, limit: 10 });
+  const paymentSplit = usePaymentSplit(args);
+  const acquisition = useCustomerAcquisition(args);
+
+  const chartData =
+    daily.data?.map((d) => ({
+      date: d.date,
+      current: d.revenue,
+      previous: d.previousRevenue,
+      revenue: d.revenue,
+    })) ?? [];
+
+  const categoryBarData =
+    categoryShare.data?.map((c) => ({ name: c.category, revenue: c.revenue })) ?? [];
+
+  const totalNew = acquisition.data?.reduce((s, d) => s + d.newCustomers, 0) ?? 0;
+  const totalReturning =
+    acquisition.data?.reduce((s, d) => s + d.returningCustomers, 0) ?? 0;
+  const totalCustomers = totalNew + totalReturning;
+  const newPct = totalCustomers ? Math.round((totalNew / totalCustomers) * 100) : 0;
+  const returningPct = totalCustomers ? Math.round((totalReturning / totalCustomers) * 100) : 0;
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      await exportAnalytics({ ...args, format: "xlsx" });
+      toast.success("Export downloaded");
+    } catch (err) {
+      toast.error((err as Error).message || "Export failed");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div>
       {/* Filter row */}
-      <div className="flex items-center gap-3 mb-5" style={{ marginTop: -8 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, background: "#fff", border: "1px solid #E8E9ED", borderRadius: 10, padding: "0 12px", height: 38, fontSize: 12.5, color: "#1A1A2E", cursor: "pointer" }}>
-          📅 01 May → 17 May 2026
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9298A8" strokeWidth="2"><polyline points="6 9 12 15 18 9" /></svg>
+      <div className="flex items-center gap-3 mb-5 -mt-2 flex-wrap">
+        <div className="flex items-center gap-2 bg-surface border border-divider rounded-input px-3 h-9 text-[12.5px] text-text-primary">
+          <input
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            className="bg-transparent border-0 focus:outline-none text-[12.5px] text-text-primary"
+          />
+          <span className="text-text-tertiary">→</span>
+          <input
+            type="date"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            className="bg-transparent border-0 focus:outline-none text-[12.5px] text-text-primary"
+          />
         </div>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#4F5369", cursor: "pointer" }}>
-          <input type="checkbox" defaultChecked style={{ accentColor: "#E8A020" }} /> Compare to previous period
-        </label>
-        <div style={{ flex: 1 }} />
-        <button className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          Export Report
-        </button>
-        <button className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-          Print PDF
+        {(from || to) && (
+          <button
+            onClick={() => {
+              setFrom("");
+              setTo("");
+            }}
+            className="text-xs text-text-tertiary hover:text-text-primary"
+          >
+            Clear
+          </button>
+        )}
+        <div className="flex-1" />
+        <div className="flex gap-1">
+          {PERIODS.map((p) => (
+            <button
+              key={p.key}
+              disabled={!!(from && to)}
+              onClick={() => setPeriod(p.key)}
+              className={`px-3 py-1 text-xs font-medium rounded-pill transition-colors ${
+                period === p.key && !(from && to)
+                  ? "bg-accent text-text-primary"
+                  : "bg-surface-variant text-text-secondary hover:bg-accent/10"
+              } ${from && to ? "opacity-50 cursor-not-allowed" : ""}`}
+            >
+              {p.key}
+            </button>
+          ))}
+        </div>
+        <button
+          onClick={handleExport}
+          disabled={exporting}
+          className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
+        >
+          <Download className="w-3.5 h-3.5" />
+          {exporting ? "Exporting…" : "Export Report"}
         </button>
       </div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-4 gap-4 mb-5">
         {[
-          { label: "Total Revenue", value: formatINR(analyticsKpis.totalRevenue), trend: `↑ ${analyticsKpis.trends.revenue}` },
-          { label: "Orders", value: String(analyticsKpis.totalOrders), trend: `↑ ${analyticsKpis.trends.orders}` },
-          { label: "Average Order Value", value: formatINR(analyticsKpis.avgOrderValue), trend: `↑ ${analyticsKpis.trends.aov}` },
-          { label: "Returning Customers", value: `${analyticsKpis.returningCustomers}%`, trend: `↑ ${analyticsKpis.trends.returning}` },
-        ].map(({ label, value, trend }) => (
-          <div key={label} className="bg-surface rounded-card shadow-card" style={{ padding: 18 }}>
-            <p style={{ fontSize: 12, color: "#4F5369" }}>{label}</p>
-            <p style={{ fontSize: 30, fontWeight: 600, marginTop: 6, letterSpacing: -0.6, color: "#1A1A2E" }}>{value}</p>
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 8px", borderRadius: 100, background: "#E8F5EE", color: "#2D9B4E", fontSize: 11.5, fontWeight: 600, marginTop: 8 }}>
-              {trend} <span style={{ fontWeight: 400 }}>vs prev. period</span>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Revenue Line Chart — full width */}
-      <div className="bg-surface rounded-card shadow-card p-5 mb-4">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <SectionHeader title="Revenue Trend" />
-          </div>
-          <div className="flex gap-1 -mt-6">
-            {(["7D", "30D", "90D"] as const).map((p) => (
-              <button
-                key={p}
-                onClick={() => setPeriod(p)}
-                className={`px-3 py-1 text-xs font-medium rounded-pill transition-colors ${
-                  period === p ? "bg-accent text-text-primary" : "bg-surface-variant text-text-secondary hover:bg-accent/10"
+          {
+            label: "Total Revenue",
+            value: kpis.isLoading ? "…" : formatINR(kpis.data?.totalRevenue ?? 0),
+            trend: kpis.data?.revenueDelta,
+          },
+          {
+            label: "Orders",
+            value: kpis.isLoading ? "…" : String(kpis.data?.ordersCount ?? 0),
+            trend: kpis.data?.ordersDelta,
+          },
+          {
+            label: "Average Order Value",
+            value: kpis.isLoading ? "…" : formatINR(kpis.data?.averageOrderValue ?? 0),
+            trend: kpis.data?.aovDelta,
+          },
+          {
+            label: "New Customers",
+            value: kpis.isLoading ? "…" : String(kpis.data?.customersAcquired ?? 0),
+            trend: kpis.data?.customersDelta,
+          },
+        ].map(({ label, value, trend }) => {
+          const up = (trend ?? 0) >= 0;
+          return (
+            <div key={label} className="bg-surface rounded-card shadow-card p-[18px]">
+              <p className="text-xs text-text-secondary">{label}</p>
+              <p className="text-[30px] font-semibold mt-1.5 -tracking-[0.6px] text-text-primary">{value}</p>
+              <div
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-pill text-[11.5px] font-semibold mt-2 ${
+                  up ? "bg-success-surface text-success" : "bg-error-surface text-error"
                 }`}
               >
-                {p}
-              </button>
-            ))}
-          </div>
-        </div>
+                {up ? "↑" : "↓"} {Math.abs(trend ?? 0).toFixed(1)}%
+                <span className="font-normal">vs prev. period</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Revenue trend */}
+      <div className="bg-surface rounded-card shadow-card p-5 mb-4">
+        <SectionHeader title="Revenue Trend" />
         <div className="flex items-center gap-4 mb-3 text-xs">
           <div className="flex items-center gap-1.5">
             <div className="w-6 h-0.5 bg-accent rounded" />
@@ -99,18 +186,28 @@ export default function AnalyticsPage() {
             <span className="text-text-secondary">Previous Period</span>
           </div>
         </div>
-        <RevenueLineChart data={chartData} period={period} showComparison height={280} />
+        {daily.isLoading ? (
+          <div className="h-[280px] flex items-center justify-center text-text-tertiary text-sm">Loading…</div>
+        ) : chartData.length === 0 ? (
+          <EmptyState title="No revenue in this range" />
+        ) : (
+          <RevenueLineChart data={chartData} showComparison height={280} />
+        )}
       </div>
 
-      {/* Row 2: Category Bar + Top Products */}
+      {/* Row 2 */}
       <div className="grid grid-cols-5 gap-4 mb-4">
-        {/* Revenue by Category */}
         <div className="col-span-3 bg-surface rounded-card shadow-card p-5">
           <SectionHeader title="Revenue by Category" />
-          <RevenueBarChart data={categoryRevenueData} />
+          {categoryShare.isLoading ? (
+            <div className="h-[220px] flex items-center justify-center text-text-tertiary text-sm">Loading…</div>
+          ) : categoryBarData.length === 0 ? (
+            <EmptyState title="No category sales" />
+          ) : (
+            <RevenueBarChart data={categoryBarData} />
+          )}
         </div>
 
-        {/* Top Products */}
         <div className="col-span-2 bg-surface rounded-card shadow-card p-5">
           <SectionHeader title="Top 10 Products" />
           <div className="overflow-y-auto max-h-[260px]">
@@ -121,42 +218,54 @@ export default function AnalyticsPage() {
                   <th className="text-left text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Product</th>
                   <th className="text-right text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Units</th>
                   <th className="text-right text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Revenue</th>
-                  <th className="text-right text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Growth</th>
                 </tr>
               </thead>
               <tbody>
-                {topProductsAnalytics.map((p) => (
-                  <tr key={p.rank} className="border-b border-divider h-[44px] hover:bg-surface-variant/30 transition-colors">
-                    <td className="px-3 text-xs text-text-tertiary font-medium">{p.rank}</td>
-                    <td className="px-3 text-xs text-text-primary truncate max-w-[120px]">{p.name}</td>
-                    <td className="px-3 text-xs text-text-secondary text-right">{p.units}</td>
-                    <td className="px-3 text-xs font-semibold text-text-primary text-right">{formatINR(p.revenue)}</td>
-                    <td className={`px-3 text-xs font-medium text-right ${p.growth.startsWith("+") ? "text-success" : "text-error"}`}>
-                      {p.growth}
-                    </td>
-                  </tr>
-                ))}
+                {topProducts.isLoading ? (
+                  <tr><td colSpan={4} className="px-3 py-6 text-center text-text-tertiary text-xs">Loading…</td></tr>
+                ) : (topProducts.data ?? []).length === 0 ? (
+                  <tr><td colSpan={4} className="px-3 py-6"><EmptyState title="No sales yet" /></td></tr>
+                ) : (
+                  (topProducts.data ?? []).map((p, i) => (
+                    <tr key={p.productId} className="border-b border-divider h-[44px] hover:bg-surface-variant/30 transition-colors">
+                      <td className="px-3 text-xs text-text-tertiary font-medium">{i + 1}</td>
+                      <td className="px-3 text-xs text-text-primary truncate max-w-[120px]">{p.name}</td>
+                      <td className="px-3 text-xs text-text-secondary text-right">{p.unitsSold}</td>
+                      <td className="px-3 text-xs font-semibold text-text-primary text-right">{formatINR(p.revenue)}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
         </div>
       </div>
 
-      {/* Row 3: Prepaid vs COD + Customer Breakdown */}
+      {/* Row 3 */}
       <div className="grid grid-cols-5 gap-4">
-        {/* Prepaid vs COD Stacked Bar */}
         <div className="col-span-3 bg-surface rounded-card shadow-card p-5">
           <SectionHeader title="Prepaid vs COD Revenue" />
-          <PaymentStackedChart data={prepaidVsCodData} />
+          {paymentSplit.isLoading ? (
+            <div className="h-[220px] flex items-center justify-center text-text-tertiary text-sm">Loading…</div>
+          ) : (paymentSplit.data ?? []).length === 0 ? (
+            <EmptyState title="No payment data" />
+          ) : (
+            <PaymentStackedChart data={paymentSplit.data ?? []} />
+          )}
         </div>
 
-        {/* New vs Returning donut-style card */}
         <div className="col-span-2 bg-surface rounded-card shadow-card p-5">
           <SectionHeader title="Customer Breakdown" />
-          <div className="flex flex-col items-center mt-4 space-y-4">
-            {newVsReturningData.map((seg) => {
-              const totalCustomers = analyticsKpis.returningCustomers + (100 - analyticsKpis.returningCustomers);
-              return (
+          {acquisition.isLoading ? (
+            <div className="h-[220px] flex items-center justify-center text-text-tertiary text-sm">Loading…</div>
+          ) : totalCustomers === 0 ? (
+            <EmptyState title="No customer activity" />
+          ) : (
+            <div className="flex flex-col items-center mt-4 space-y-4">
+              {[
+                { name: "Returning", value: returningPct, color: "#1C2951", count: totalReturning },
+                { name: "New", value: newPct, color: "#E8A020", count: totalNew },
+              ].map((seg) => (
                 <div key={seg.name} className="w-full">
                   <div className="flex items-center justify-between mb-1.5">
                     <div className="flex items-center gap-2">
@@ -171,23 +280,31 @@ export default function AnalyticsPage() {
                       style={{ width: `${seg.value}%`, backgroundColor: seg.color }}
                     />
                   </div>
-                  <p className="text-text-tertiary text-xs mt-1 text-right">{formatINR(seg.revenue)}</p>
+                  <p className="text-text-tertiary text-xs mt-1 text-right">{seg.count} customers</p>
                 </div>
-              );
-            })}
-            <div className="w-full pt-2 border-t border-divider mt-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-text-secondary">Total Revenue</span>
-                <span className="text-text-primary font-semibold">{formatINR(analyticsKpis.totalRevenue)}</span>
-              </div>
-              <div className="flex justify-between text-sm mt-1">
-                <span className="text-text-secondary">Total Customers</span>
-                <span className="text-text-primary font-semibold">1,284</span>
+              ))}
+              <div className="w-full pt-2 border-t border-divider mt-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-text-secondary">Total Customers</span>
+                  <span className="text-text-primary font-semibold">{totalCustomers}</span>
+                </div>
+                {kpis.data && (
+                  <div className="flex justify-between text-sm mt-1">
+                    <span className="text-text-secondary">Conversion Rate</span>
+                    <span className="text-text-primary font-semibold">{kpis.data.conversionRate?.toFixed(2) ?? "0"}%</span>
+                  </div>
+                )}
               </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
+
+      {from && to && (
+        <p className="text-xs text-text-tertiary mt-4 text-center">
+          Showing {formatDate(from)} → {formatDate(to)}
+        </p>
+      )}
     </div>
   );
 }

@@ -1,19 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, Package, Phone, Mail, MapPin, Truck, CreditCard, FileText, CheckCircle2, Circle, Clock } from "lucide-react";
+import {
+  ChevronLeft, Package, Phone, Mail, MapPin, Truck, CreditCard,
+  FileText, CheckCircle2, Circle, Clock, Loader2,
+} from "lucide-react";
+import toast from "react-hot-toast";
+
 import { StatusChip } from "@/components/shared/status-chip";
+import { EmptyState } from "@/components/shared/empty-state";
 import { OrderStatusModal } from "@/components/features/orders/order-status-modal";
+import {
+  AdminOrderStatus,
+  useAdminOrderDetail,
+  useUpdateOrderInternalNote,
+} from "@/lib/api/orders";
 import { formatINR } from "@/lib/utils/currency";
 import { formatDate } from "@/lib/utils/date";
-import { mockOrders } from "@/lib/mock/orders";
-import { OrderStatus } from "@/lib/types/common";
 
-const STATUS_STEPS: OrderStatus[] = ["Placed", "Confirmed", "Packed", "Dispatched", "Out for Delivery", "Delivered"];
+const STATUS_STEPS: AdminOrderStatus[] = [
+  "Placed",
+  "Confirmed",
+  "Packed",
+  "Dispatched",
+  "Out for Delivery",
+  "Delivered",
+];
 
-function getStepIndex(status: OrderStatus): number {
+function getStepIndex(status: AdminOrderStatus): number {
   if (status === "Cancelled") return -1;
   if (status === "Return Requested") return 5;
   return STATUS_STEPS.indexOf(status);
@@ -24,26 +40,50 @@ export default function OrderDetailPage() {
   const orderId = params.id as string;
   const [statusModalOpen, setStatusModalOpen] = useState(false);
 
-  const order = mockOrders.find((o) => o.id === orderId);
+  const { data: order, isLoading, isError, error } = useAdminOrderDetail(orderId);
+  const updateNote = useUpdateOrderInternalNote(orderId);
+  const [noteDraft, setNoteDraft] = useState("");
 
-  if (!order) {
+  useEffect(() => {
+    if (order?.internalNote != null) setNoteDraft(order.internalNote);
+  }, [order?.internalNote]);
+
+  if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-64">
-        <p className="text-text-secondary text-lg font-medium">Order not found</p>
-        <p className="text-text-tertiary text-sm mt-1">{orderId}</p>
-        <Link href="/orders" className="mt-4 text-accent text-sm font-medium hover:underline">
-          ← Back to Orders
-        </Link>
+        <Loader2 className="w-6 h-6 text-text-tertiary animate-spin" />
+        <p className="text-text-tertiary text-sm mt-3">Loading order…</p>
       </div>
     );
   }
 
+  if (isError || !order) {
+    return (
+      <EmptyState
+        title="Order not found"
+        description={isError ? (error as Error).message : orderId}
+        action={
+          <Link href="/orders" className="text-accent text-sm font-medium hover:underline">
+            ← Back to Orders
+          </Link>
+        }
+      />
+    );
+  }
+
   const currentStepIndex = getStepIndex(order.status);
-  const subtotal = order.items.reduce((s, i) => s + i.total, 0);
+
+  const handleSaveNote = async () => {
+    try {
+      await updateNote.mutateAsync(noteDraft);
+      toast.success("Internal note saved");
+    } catch (err) {
+      toast.error((err as Error).message || "Failed to save note");
+    }
+  };
 
   return (
     <div>
-      {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <Link href="/orders">
@@ -71,11 +111,9 @@ export default function OrderDetailPage() {
         </button>
       </div>
 
-      {/* Status Stepper */}
       {order.status !== "Cancelled" && (
         <div className="bg-surface rounded-card shadow-card p-5 mb-4">
           <div className="flex items-center justify-between relative">
-            {/* connector line */}
             <div className="absolute top-4 left-4 right-4 h-0.5 bg-divider z-0" />
             {STATUS_STEPS.map((step, idx) => {
               const done = idx < currentStepIndex;
@@ -113,11 +151,8 @@ export default function OrderDetailPage() {
         </div>
       )}
 
-      {/* Main content */}
       <div className="grid grid-cols-3 gap-4">
-        {/* LEFT: Items + Summary + Timeline */}
         <div className="col-span-2 space-y-4">
-          {/* Items */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-4 flex items-center gap-2">
               <Package className="w-4 h-4 text-text-secondary" />
@@ -134,7 +169,7 @@ export default function OrderDetailPage() {
               </thead>
               <tbody>
                 {order.items.map((item, idx) => (
-                  <tr key={idx} className="border-b border-divider h-[52px]">
+                  <tr key={`${item.productId}-${idx}`} className="border-b border-divider h-[52px]">
                     <td className="px-3">
                       <p className="text-text-primary text-sm font-medium">{item.name}</p>
                       {item.variant && (
@@ -149,20 +184,23 @@ export default function OrderDetailPage() {
               </tbody>
             </table>
 
-            {/* Price Summary */}
             <div className="mt-4 space-y-2 pt-3 border-t border-divider">
               <div className="flex justify-between text-sm">
-                <span className="text-text-secondary">Subtotal</span>
-                <span className="text-text-primary">{formatINR(subtotal)}</span>
+                <span className="text-text-secondary">Items Subtotal</span>
+                <span className="text-text-primary">
+                  {formatINR(order.items.reduce((s, i) => s + i.total, 0))}
+                </span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-text-secondary">Delivery Charge</span>
-                <span className="text-text-primary">{order.deliveryCharge === 0 ? "FREE" : formatINR(order.deliveryCharge)}</span>
+                <span className="text-text-primary">
+                  {(order.deliveryCharge ?? 0) === 0 ? "FREE" : formatINR(order.deliveryCharge ?? 0)}
+                </span>
               </div>
-              {order.discount > 0 && (
+              {(order.discount ?? 0) > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-text-secondary">Discount</span>
-                  <span className="text-success">−{formatINR(order.discount)}</span>
+                  <span className="text-success">−{formatINR(order.discount ?? 0)}</span>
                 </div>
               )}
               <div className="flex justify-between font-semibold text-base pt-2 border-t border-divider">
@@ -172,43 +210,46 @@ export default function OrderDetailPage() {
             </div>
           </div>
 
-          {/* Activity Timeline */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-4">Activity Timeline</h3>
-            <div className="space-y-4">
-              {order.timeline.map((event, idx) => (
-                <div key={idx} className="flex items-start gap-3">
-                  <div className="flex flex-col items-center">
-                    <div className={`w-2.5 h-2.5 rounded-full mt-1 flex-shrink-0 ${idx === 0 ? "bg-accent" : "bg-divider"}`} />
-                    {idx < order.timeline.length - 1 && (
-                      <div className="w-0.5 h-8 bg-divider mt-1" />
-                    )}
-                  </div>
-                  <div className="flex-1 pb-1">
-                    <p className="text-text-primary text-sm font-medium">{event.action}</p>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-text-tertiary text-xs">{event.timestamp}</span>
-                      <span className="text-text-tertiary text-xs">·</span>
-                      <span className="text-text-tertiary text-xs">{event.by}</span>
+            {order.timeline.length === 0 ? (
+              <p className="text-text-tertiary text-sm">No timeline events yet.</p>
+            ) : (
+              <div className="space-y-4">
+                {order.timeline.map((event, idx) => (
+                  <div key={idx} className="flex items-start gap-3">
+                    <div className="flex flex-col items-center">
+                      <div className={`w-2.5 h-2.5 rounded-full mt-1 flex-shrink-0 ${idx === 0 ? "bg-accent" : "bg-divider"}`} />
+                      {idx < order.timeline.length - 1 && (
+                        <div className="w-0.5 h-8 bg-divider mt-1" />
+                      )}
+                    </div>
+                    <div className="flex-1 pb-1">
+                      <p className="text-text-primary text-sm font-medium">{event.action}</p>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span className="text-text-tertiary text-xs">
+                          {formatDate(event.timestamp)} ·{" "}
+                          {new Date(event.timestamp).toLocaleTimeString("en-IN", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                        {event.by && (
+                          <>
+                            <span className="text-text-tertiary text-xs">·</span>
+                            <span className="text-text-tertiary text-xs">{event.by}</span>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
-
-          {/* Internal Note */}
-          {order.internalNote && (
-            <div className="bg-warning-surface rounded-card border border-warning/30 p-4">
-              <p className="text-warning text-xs font-medium uppercase tracking-wide mb-1">Internal Note</p>
-              <p className="text-text-primary text-sm">{order.internalNote}</p>
-            </div>
-          )}
         </div>
 
-        {/* RIGHT: Cards */}
         <div className="space-y-4">
-          {/* Customer Info */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
               <Phone className="w-4 h-4 text-text-secondary" />
@@ -220,24 +261,26 @@ export default function OrderDetailPage() {
                 <Phone className="w-3.5 h-3.5 text-text-tertiary flex-shrink-0" />
                 {order.customerPhone}
               </div>
-              <div className="flex items-center gap-2 text-text-secondary text-sm">
-                <Mail className="w-3.5 h-3.5 text-text-tertiary flex-shrink-0" />
-                {order.customerEmail}
-              </div>
+              {order.customerEmail && (
+                <div className="flex items-center gap-2 text-text-secondary text-sm">
+                  <Mail className="w-3.5 h-3.5 text-text-tertiary flex-shrink-0" />
+                  {order.customerEmail}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Delivery Address */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
               <MapPin className="w-4 h-4 text-text-secondary" />
               Delivery Address
             </h3>
             <p className="text-text-secondary text-sm leading-relaxed">{order.address}</p>
-            <p className="text-text-tertiary text-xs mt-2">Zone: {order.zone}</p>
+            {order.zone && (
+              <p className="text-text-tertiary text-xs mt-2">Zone: {order.zone}</p>
+            )}
           </div>
 
-          {/* AWB / Tracking */}
           {order.awb && (
             <div className="bg-surface rounded-card shadow-card p-5">
               <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
@@ -259,7 +302,6 @@ export default function OrderDetailPage() {
             </div>
           )}
 
-          {/* Payment */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-text-secondary" />
@@ -276,14 +318,15 @@ export default function OrderDetailPage() {
                   <span className="text-text-tertiary font-mono text-xs">{order.razorpayId}</span>
                 </div>
               )}
-              <div className="flex justify-between text-sm">
-                <span className="text-text-secondary">Ordered</span>
-                <span className="text-text-primary">{formatDate(order.date)}</span>
-              </div>
+              {order.date && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-text-secondary">Ordered</span>
+                  <span className="text-text-primary">{formatDate(order.date)}</span>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Internal Note Input */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
               <FileText className="w-4 h-4 text-text-secondary" />
@@ -291,18 +334,22 @@ export default function OrderDetailPage() {
             </h3>
             <textarea
               rows={3}
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
               placeholder="Add a private note about this order…"
-              defaultValue={order.internalNote ?? ""}
               className="bg-surface-variant border border-divider rounded-input px-3 py-2 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal resize-none"
             />
-            <button className="mt-2 border border-primary text-primary font-medium text-sm rounded-button h-9 px-4 hover:bg-primary-surface transition-colors w-full">
-              Save Note
+            <button
+              onClick={handleSaveNote}
+              disabled={updateNote.isPending || noteDraft === (order.internalNote ?? "")}
+              className="mt-2 border border-primary text-primary font-medium text-sm rounded-button h-9 px-4 hover:bg-primary-surface transition-colors w-full disabled:opacity-50"
+            >
+              {updateNote.isPending ? "Saving…" : "Save Note"}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Update Status Modal */}
       <OrderStatusModal
         open={statusModalOpen}
         onClose={() => setStatusModalOpen(false)}

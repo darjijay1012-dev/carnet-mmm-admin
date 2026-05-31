@@ -1,4 +1,4 @@
-# CLAUDE.md — Huseni Hub Admin Panel
+# CLAUDE.md — Carnet MMM Panel
 ## Master Instruction File for Claude Code
 ### Read this ENTIRE file before writing a single line of code.
 
@@ -6,12 +6,12 @@
 
 ## PROJECT IDENTITY
 
-- **Project:** Huseni Hub Admin Panel
+- **Project:** Carnet MMM Panel
 - **Framework:** Next.js 15 (App Router) + TypeScript
-- **Purpose:** Web admin dashboard for Huseni Stationery & Paper Mart, Godhra, Gujarat
+- **Purpose:** Web admin dashboard for Carnet MMM, Godhra, Gujarat
 - **Owner:** Murtuza Valikarimwala (Super Admin)
-- **Companion:** Huseni Hub Flutter mobile app (customer-facing)
-- **Design Reference:** Claude Design — `Huseni Hub Admin.html`
+- **Companion:** Carnet Flutter mobile app (customer-facing)
+- **Design Reference:** Claude Design — `Carnet MMM.html`
 - **Phase:** Static UI only — no real API calls, no real Firebase. All data is mock/static.
 
 ---
@@ -165,7 +165,7 @@ Always use the `<StatusChip status="..." />` component from `components/shared/s
 ## SIDEBAR STRUCTURE
 
 ```
-HUSENI HUB logo (gold H icon + white wordmark)
+CARNET logo (gold H icon + white wordmark)
 
 ─── OVERVIEW ───
   Dashboard
@@ -293,7 +293,7 @@ text-[10px] uppercase tracking-widest text-white/40 font-medium px-4 py-2
 ## FOLDER STRUCTURE
 
 ```
-huseni_hub_admin/
+carnet_admin/
 ├── CLAUDE.md                          ← This file
 ├── next.config.ts
 ├── tailwind.config.ts
@@ -404,7 +404,7 @@ huseni_hub_admin/
 │       └── cn.ts                     ← clsx + tailwind-merge helper
 │
 └── public/
-    └── logo.svg                       ← Huseni Hub gold H logo
+    └── logo.svg                       ← Carnet gold H logo
 ```
 
 ---
@@ -426,7 +426,7 @@ All mock data must use realistic Indian stationery store data:
 - Navneet Youva Register A4 — ₹75 / MRP ₹95
 - Faber-Castell Colour Pencils 24 — ₹320 / MRP ₹450
 
-**Order IDs:** HH-XXXXXX format (e.g. HH-028491)
+**Order IDs:** CN-XXXXXX format (e.g. CN-028491)
 **AWB Numbers:** SR + 10 digits (e.g. SR8290183928)
 **Razorpay IDs:** pay_XXXXXXXXXX format
 
@@ -522,6 +522,6 @@ Everything is static mock data that LOOKS real and matches the Claude Design pro
 
 ---
 
-*CLAUDE.md v1.0 — Huseni Hub Admin Panel*
+*CLAUDE.md v1.0 — Carnet MMM Panel*
 *Last updated: May 2026*
 *Do not modify this file during development sessions.*

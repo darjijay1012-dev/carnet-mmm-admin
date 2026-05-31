@@ -1,294 +1,427 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Edit, Trash2, GripVertical, Image } from "lucide-react";
-import { ModalWrapper } from "@/components/shared/modal-wrapper";
-import { formatDate } from "@/lib/utils/date";
-import { bannerMockData } from "@/lib/mock/notifications";
+import { useEffect, useState } from "react";
+import { Plus, Edit, Trash2, GripVertical, Image as ImageIcon, Loader2 } from "lucide-react";
+import toast from "react-hot-toast";
 
-const POSITION_STYLES: Record<string, { bg: string; text: string }> = {
-  "Home Hero": { bg: "#EBF0FF", text: "#1C2951" },
-  "Category": { bg: "#FFF3D6", text: "#E8A020" },
-  "Offers": { bg: "#E8F5EE", text: "#2D9B4E" },
+import { ModalWrapper } from "@/components/shared/modal-wrapper";
+import { ConfirmDeleteModal } from "@/components/shared/confirm-delete-modal";
+import { EmptyState } from "@/components/shared/empty-state";
+import {
+  AdminBanner,
+  BannerDraft,
+  BannerPlacement,
+  useAdminBanners,
+  useCreateBanner,
+  useDeleteBanner,
+  useReorderBanners,
+  useUpdateBanner,
+} from "@/lib/api/banners";
+import { uploadImage } from "@/lib/api/uploads";
+import { formatDate } from "@/lib/utils/date";
+
+const PLACEMENT_LABEL: Record<BannerPlacement, string> = {
+  home_hero: "Home Hero",
+  home_grid: "Home Grid",
+  category: "Category",
+  checkout: "Checkout",
 };
 
-interface BannerItem {
-  id: string;
-  title: string;
-  imageUrl: string;
-  position: string;
-  startDate: string;
-  endDate: string;
-  active: boolean;
+function BannerToggle({ banner }: { banner: AdminBanner }) {
+  const update = useUpdateBanner(banner.id);
+  const onClick = async () => {
+    try {
+      await update.mutateAsync({ active: !banner.active });
+    } catch (err) {
+      toast.error((err as Error).message || "Failed");
+    }
+  };
+  return (
+    <button
+      onClick={onClick}
+      disabled={update.isPending}
+      className={`relative w-10 h-5 rounded-pill transition-colors ${
+        banner.active ? "bg-accent" : "bg-surface-variant border border-divider"
+      } ${update.isPending ? "opacity-50" : ""}`}
+    >
+      <span
+        className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+          banner.active ? "translate-x-5" : "translate-x-0.5"
+        }`}
+      />
+    </button>
+  );
+}
+
+function BannerModal({
+  open,
+  onClose,
+  editing,
+}: {
+  open: boolean;
+  onClose: () => void;
+  editing: AdminBanner | null;
+}) {
+  const [title, setTitle] = useState("");
+  const [subtitle, setSubtitle] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [ctaText, setCtaText] = useState("");
+  const [ctaUrl, setCtaUrl] = useState("");
+  const [placement, setPlacement] = useState<BannerPlacement>("home_hero");
+  const [active, setActive] = useState(true);
+  const [uploading, setUploading] = useState(false);
+
+  const create = useCreateBanner();
+  const update = useUpdateBanner(editing?.id ?? "");
+
+  useEffect(() => {
+    if (open) {
+      setTitle(editing?.title ?? "");
+      setSubtitle(editing?.subtitle ?? "");
+      setImageUrl(editing?.imageUrl ?? "");
+      setCtaText(editing?.ctaText ?? "");
+      setCtaUrl(editing?.ctaUrl ?? "");
+      setPlacement(editing?.placement ?? "home_hero");
+      setActive(editing?.active ?? true);
+    }
+  }, [open, editing]);
+
+  const handleUpload = async (file: File) => {
+    setUploading(true);
+    try {
+      const uploaded = await uploadImage(file, "banners");
+      setImageUrl(uploaded.url);
+      toast.success("Image uploaded");
+    } catch (err) {
+      toast.error((err as Error).message || "Upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!title.trim() || !imageUrl.trim()) {
+      toast.error("Title and image are required");
+      return;
+    }
+    const draft: BannerDraft = {
+      title: title.trim(),
+      subtitle: subtitle.trim() || undefined,
+      imageUrl: imageUrl.trim(),
+      ctaText: ctaText.trim() || undefined,
+      ctaUrl: ctaUrl.trim() || undefined,
+      placement,
+      active,
+    };
+    try {
+      if (editing) {
+        await update.mutateAsync(draft);
+        toast.success("Banner updated");
+      } else {
+        await create.mutateAsync(draft);
+        toast.success("Banner created");
+      }
+      onClose();
+    } catch (err) {
+      toast.error((err as Error).message || "Save failed");
+    }
+  };
+
+  const busy = create.isPending || update.isPending;
+  const inputCls =
+    "bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal";
+
+  return (
+    <ModalWrapper
+      open={open}
+      onClose={onClose}
+      title={editing ? "Edit Banner" : "Add Banner"}
+      width="max-w-lg"
+      footer={
+        <>
+          <button
+            onClick={onClose}
+            className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={busy}
+            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 disabled:opacity-60"
+          >
+            {busy ? "Saving…" : "Save Banner"}
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div>
+          <label className="block text-xs font-medium text-text-secondary mb-1.5">
+            Banner Image <span className="text-error">*</span>
+          </label>
+          {imageUrl ? (
+            <div className="relative rounded-input overflow-hidden bg-surface-variant aspect-[3/1] mb-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={imageUrl} alt={title} className="w-full h-full object-cover" />
+            </div>
+          ) : null}
+          <label className="block border-2 border-dashed border-divider rounded-input p-4 text-center cursor-pointer hover:border-primary transition-colors">
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleUpload(f);
+                e.target.value = "";
+              }}
+            />
+            {uploading ? (
+              <Loader2 className="w-5 h-5 text-accent animate-spin mx-auto" />
+            ) : (
+              <ImageIcon className="w-5 h-5 text-text-tertiary mx-auto" />
+            )}
+            <p className="text-xs text-text-secondary mt-2">
+              {uploading ? "Uploading…" : imageUrl ? "Replace image" : "Click to upload"}
+            </p>
+          </label>
+          <input
+            value={imageUrl}
+            onChange={(e) => setImageUrl(e.target.value)}
+            placeholder="Or paste image URL"
+            className={inputCls + " mt-2"}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+              Title <span className="text-error">*</span>
+            </label>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+              Placement
+            </label>
+            <select
+              value={placement}
+              onChange={(e) => setPlacement(e.target.value as BannerPlacement)}
+              className={inputCls}
+            >
+              {(Object.keys(PLACEMENT_LABEL) as BannerPlacement[]).map((p) => (
+                <option key={p} value={p}>
+                  {PLACEMENT_LABEL[p]}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-text-secondary mb-1.5">
+            Subtitle (optional)
+          </label>
+          <input
+            value={subtitle}
+            onChange={(e) => setSubtitle(e.target.value)}
+            className={inputCls}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+              CTA Text
+            </label>
+            <input
+              value={ctaText}
+              onChange={(e) => setCtaText(e.target.value)}
+              placeholder="Shop Now"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+              CTA URL
+            </label>
+            <input
+              value={ctaUrl}
+              onChange={(e) => setCtaUrl(e.target.value)}
+              placeholder="/products/123"
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        <label className="flex items-center justify-between cursor-pointer pt-2 border-t border-divider">
+          <span className="text-sm font-medium text-text-primary">Active</span>
+          <div
+            onClick={() => setActive(!active)}
+            className={`relative w-10 h-5 rounded-pill transition-colors ${
+              active ? "bg-accent" : "bg-surface-variant border border-divider"
+            }`}
+          >
+            <div
+              className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+                active ? "translate-x-5" : "translate-x-0.5"
+              }`}
+            />
+          </div>
+        </label>
+      </div>
+    </ModalWrapper>
+  );
 }
 
 export default function BannersPage() {
-  const [banners, setBanners] = useState<BannerItem[]>(bannerMockData);
+  const banners = useAdminBanners();
+  const reorder = useReorderBanners();
+  const remove = useDeleteBanner();
   const [modalOpen, setModalOpen] = useState(false);
-  const [editBanner, setEditBanner] = useState<BannerItem | null>(null);
+  const [editing, setEditing] = useState<AdminBanner | null>(null);
+  const [toDelete, setToDelete] = useState<AdminBanner | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
 
-  // Form state
-  const [formTitle, setFormTitle] = useState("");
-  const [formPosition, setFormPosition] = useState("Home Hero");
-  const [formImageUrl, setFormImageUrl] = useState("");
-  const [formStartDate, setFormStartDate] = useState("");
-  const [formEndDate, setFormEndDate] = useState("");
-  const [formActive, setFormActive] = useState(true);
+  const list = banners.data ?? [];
 
-  function openAddModal() {
-    setEditBanner(null);
-    setFormTitle("");
-    setFormPosition("Home Hero");
-    setFormImageUrl("");
-    setFormStartDate("");
-    setFormEndDate("");
-    setFormActive(true);
-    setModalOpen(true);
-  }
-
-  function openEditModal(banner: BannerItem) {
-    setEditBanner(banner);
-    setFormTitle(banner.title);
-    setFormPosition(banner.position);
-    setFormImageUrl(banner.imageUrl);
-    setFormStartDate(banner.startDate);
-    setFormEndDate(banner.endDate);
-    setFormActive(banner.active);
-    setModalOpen(true);
-  }
-
-  function handleSave() {
-    if (editBanner) {
-      setBanners((prev) =>
-        prev.map((b) =>
-          b.id === editBanner.id
-            ? { ...b, title: formTitle, position: formPosition, imageUrl: formImageUrl, startDate: formStartDate, endDate: formEndDate, active: formActive }
-            : b
-        )
-      );
-    } else {
-      const newBanner: BannerItem = {
-        id: `B${Date.now()}`,
-        title: formTitle,
-        position: formPosition,
-        imageUrl: formImageUrl,
-        startDate: formStartDate,
-        endDate: formEndDate,
-        active: formActive,
-      };
-      setBanners((prev) => [...prev, newBanner]);
+  const onDrop = async (targetId: string) => {
+    if (!dragId || dragId === targetId) {
+      setDragId(null);
+      return;
     }
-    setModalOpen(false);
-  }
+    const ids = list.map((b) => b.id);
+    const from = ids.indexOf(dragId);
+    const to = ids.indexOf(targetId);
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    setDragId(null);
+    try {
+      await reorder.mutateAsync(ids);
+      toast.success("Order saved");
+    } catch (err) {
+      toast.error((err as Error).message || "Failed to reorder");
+    }
+  };
 
-  function handleDelete(id: string) {
-    setBanners((prev) => prev.filter((b) => b.id !== id));
-  }
-
-  function toggleActive(id: string) {
-    setBanners((prev) => prev.map((b) => (b.id === id ? { ...b, active: !b.active } : b)));
-  }
+  const handleDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await remove.mutateAsync(toDelete.id);
+      toast.success(`Deleted ${toDelete.title}`);
+      setToDelete(null);
+    } catch (err) {
+      toast.error((err as Error).message || "Delete failed");
+    }
+  };
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-4" style={{ marginTop: -8 }}>
-        <p className="text-text-secondary" style={{ fontSize: 12.5 }}>
-          {banners.length} banners · {banners.filter((b) => b.active).length} active
+      <div className="flex items-center justify-between mb-4 -mt-2">
+        <p className="text-text-secondary text-[12.5px]">
+          {list.length} banners total
         </p>
         <button
-          onClick={openAddModal}
-          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 transition-colors flex items-center gap-2"
+          onClick={() => {
+            setEditing(null);
+            setModalOpen(true);
+          }}
+          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 flex items-center gap-2"
         >
           <Plus className="w-3.5 h-3.5" />
           Add Banner
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        {banners.map((banner) => {
-          const posStyle = POSITION_STYLES[banner.position] ?? { bg: "#EEEDF0", text: "#4F5369" };
-          const isExpired = new Date(banner.endDate) < new Date();
-          return (
+      {banners.isLoading ? (
+        <div className="py-16 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" /> Loading banners…
+        </div>
+      ) : list.length === 0 ? (
+        <div className="bg-surface rounded-card shadow-card p-12">
+          <EmptyState
+            icon={ImageIcon}
+            title="No banners yet"
+            description="Add hero, category or checkout banners for the customer app."
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {list.map((banner) => (
             <div
               key={banner.id}
-              className={`bg-surface rounded-card shadow-card overflow-hidden ${!banner.active || isExpired ? "opacity-60" : ""}`}
+              draggable
+              onDragStart={() => setDragId(banner.id)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => onDrop(banner.id)}
+              className={`bg-surface rounded-card shadow-card overflow-hidden border border-divider ${
+                dragId === banner.id ? "opacity-50" : ""
+              }`}
             >
-              {/* Banner Image Placeholder */}
-              <div className="relative">
-                <div className="w-full bg-surface-variant flex items-center justify-center" style={{ aspectRatio: "16/6" }}>
-                  <div className="flex flex-col items-center gap-1.5 text-text-tertiary">
-                    <Image className="w-8 h-8" />
-                    <span className="text-xs">Banner Image</span>
-                    <span className="text-[10px] opacity-60">{banner.position}</span>
-                  </div>
-                </div>
-                {/* Drag handle overlay */}
-                <div className="absolute top-2 left-2 bg-white/80 rounded p-1">
-                  <GripVertical className="w-4 h-4 text-text-tertiary" />
-                </div>
-                {/* Position chip overlay */}
-                <div className="absolute top-2 right-2">
-                  <span
-                    className="text-xs font-medium px-2.5 py-1 rounded-pill"
-                    style={{ backgroundColor: posStyle.bg, color: posStyle.text }}
-                  >
-                    {banner.position}
-                  </span>
-                </div>
+              <div className="relative aspect-[3/1] bg-surface-variant">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={banner.imageUrl}
+                  alt={banner.title}
+                  className="w-full h-full object-cover"
+                />
+                <GripVertical className="absolute top-2 left-2 w-4 h-4 text-white/80 bg-black/30 rounded p-0.5 cursor-grab" />
               </div>
-
-              {/* Card Content */}
               <div className="p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
-                    <p className="text-text-primary font-semibold text-sm">{banner.title}</p>
-                    <p className="text-text-tertiary text-xs mt-1">
-                      {formatDate(banner.startDate)} – {formatDate(banner.endDate)}
-                      {isExpired && (
-                        <span className="ml-2 text-error font-medium">Expired</span>
-                      )}
+                    <p className="text-sm font-semibold text-text-primary truncate">
+                      {banner.title}
+                    </p>
+                    <p className="text-xs text-text-tertiary mt-0.5">
+                      {PLACEMENT_LABEL[banner.placement]}
                     </p>
                   </div>
+                  <BannerToggle banner={banner} />
                 </div>
-
-                <div className="flex items-center justify-between mt-3 pt-3 border-t border-divider">
-                  {/* Active Toggle */}
-                  <div className="flex items-center gap-2">
-                    <div
-                      onClick={() => toggleActive(banner.id)}
-                      className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${banner.active ? "bg-accent" : "bg-surface-variant border border-divider"}`}
-                    >
-                      <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${banner.active ? "translate-x-5" : "translate-x-0.5"}`} />
-                    </div>
-                    <span className={`text-xs font-medium ${banner.active ? "text-success" : "text-text-tertiary"}`}>
-                      {banner.active ? "Active" : "Inactive"}
-                    </span>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => openEditModal(banner)}
-                      className="text-text-tertiary hover:text-primary transition-colors p-1.5 rounded"
-                    >
-                      <Edit className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(banner.id)}
-                      className="text-text-tertiary hover:text-error transition-colors p-1.5 rounded"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                {(banner.startsAt || banner.expiresAt) && (
+                  <p className="text-[11px] text-text-tertiary mt-2">
+                    {banner.startsAt ? formatDate(banner.startsAt) : "Active"}
+                    {" → "}
+                    {banner.expiresAt ? formatDate(banner.expiresAt) : "No end"}
+                  </p>
+                )}
+                <div className="flex gap-2 mt-3 pt-3 border-t border-divider">
+                  <button
+                    onClick={() => {
+                      setEditing(banner);
+                      setModalOpen(true);
+                    }}
+                    className="flex-1 text-xs text-text-secondary border border-divider rounded-button h-9 hover:bg-surface-variant flex items-center justify-center gap-1"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => setToDelete(banner)}
+                    className="text-error border border-error/30 rounded-button h-9 px-3 hover:bg-error-surface flex items-center"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
 
-      {/* Add/Edit Banner Modal */}
-      <ModalWrapper
+      <BannerModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editBanner ? "Edit Banner" : "Add New Banner"}
-      >
-        <div className="space-y-4">
-          <div>
-            <label className="block text-text-secondary text-xs font-medium mb-1.5 uppercase tracking-wide">
-              Banner Title
-            </label>
-            <input
-              type="text"
-              value={formTitle}
-              onChange={(e) => setFormTitle(e.target.value)}
-              placeholder="e.g. Back to School Sale"
-              className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal"
-            />
-          </div>
-
-          <div>
-            <label className="block text-text-secondary text-xs font-medium mb-1.5 uppercase tracking-wide">
-              Position
-            </label>
-            <select
-              value={formPosition}
-              onChange={(e) => setFormPosition(e.target.value)}
-              className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
-            >
-              <option value="Home Hero">Home Hero</option>
-              <option value="Category">Category</option>
-              <option value="Offers">Offers</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-text-secondary text-xs font-medium mb-1.5 uppercase tracking-wide">
-              Image URL
-            </label>
-            <input
-              type="url"
-              value={formImageUrl}
-              onChange={(e) => setFormImageUrl(e.target.value)}
-              placeholder="https://..."
-              className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-text-secondary text-xs font-medium mb-1.5 uppercase tracking-wide">
-                Start Date
-              </label>
-              <input
-                type="date"
-                value={formStartDate}
-                onChange={(e) => setFormStartDate(e.target.value)}
-                className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
-              />
-            </div>
-            <div>
-              <label className="block text-text-secondary text-xs font-medium mb-1.5 uppercase tracking-wide">
-                End Date
-              </label>
-              <input
-                type="date"
-                value={formEndDate}
-                onChange={(e) => setFormEndDate(e.target.value)}
-                className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between py-2">
-            <div>
-              <p className="text-text-primary text-sm font-medium">Active</p>
-              <p className="text-text-tertiary text-xs">Show this banner in the app</p>
-            </div>
-            <div
-              onClick={() => setFormActive(!formActive)}
-              className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${formActive ? "bg-accent" : "bg-surface-variant border border-divider"}`}
-            >
-              <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${formActive ? "translate-x-5" : "translate-x-0.5"}`} />
-            </div>
-          </div>
-
-          <div className="flex gap-3 pt-2">
-            <button
-              onClick={() => setModalOpen(false)}
-              className="flex-1 border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleSave}
-              className="flex-1 bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 transition-colors"
-            >
-              {editBanner ? "Save Changes" : "Add Banner"}
-            </button>
-          </div>
-        </div>
-      </ModalWrapper>
+        editing={editing}
+      />
+      <ConfirmDeleteModal
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        onConfirm={handleDelete}
+        itemName={toDelete?.title ?? ""}
+        itemType="banner"
+      />
     </div>
   );
 }

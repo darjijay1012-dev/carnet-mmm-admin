@@ -1,293 +1,311 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Edit, Trash2, Layers, Upload } from "lucide-react";
-import { CategoryModal } from "@/components/features/categories/category-modal";
-import { mockCategories, Subcategory } from "@/lib/mock/categories";
+import { useEffect, useState } from "react";
+import { Plus, Edit, Trash2, Layers, GripVertical, Loader2 } from "lucide-react";
+import toast from "react-hot-toast";
+
+import {
+  CategoryModal,
+  CategoryModalDraft,
+} from "@/components/features/categories/category-modal";
+import { ConfirmDeleteModal } from "@/components/shared/confirm-delete-modal";
+import { EmptyState } from "@/components/shared/empty-state";
+import {
+  AdminCategory,
+  useAdminCategories,
+  useDeleteCategory,
+  useDeleteSubcategory,
+  useReorderCategories,
+  useUpdateCategory,
+} from "@/lib/api/categories";
+
+function ToggleSwitch({
+  active,
+  busy,
+  onClick,
+}: {
+  active: boolean;
+  busy?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={busy}
+      className={`relative w-[30px] h-4 rounded-pill transition-colors flex-shrink-0 ${
+        active ? "bg-accent" : "bg-surface-variant border border-divider"
+      } ${busy ? "opacity-50" : ""}`}
+    >
+      <span
+        className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-all ${
+          active ? "left-[14px]" : "left-0.5"
+        }`}
+      />
+    </button>
+  );
+}
+
+function CategoryToggle({ cat }: { cat: AdminCategory }) {
+  const update = useUpdateCategory(cat.id);
+  const onToggle = async () => {
+    try {
+      await update.mutateAsync({ active: !cat.active });
+    } catch (err) {
+      toast.error((err as Error).message || "Failed to toggle");
+    }
+  };
+  return <ToggleSwitch active={cat.active} busy={update.isPending} onClick={onToggle} />;
+}
 
 export default function CategoriesPage() {
+  const categories = useAdminCategories();
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
   const [modalOpen, setModalOpen] = useState(false);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(mockCategories[0]?.id ?? "");
-  const [toggleStates, setToggleStates] = useState<Record<string, boolean>>(
-    Object.fromEntries(mockCategories.map((c) => [c.id, c.active]))
-  );
-  const [subToggleStates, setSubToggleStates] = useState<Record<string, boolean>>({});
+  const [modalDraft, setModalDraft] = useState<CategoryModalDraft | null>(null);
+  const [defaultParentId, setDefaultParentId] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<{ id: string; name: string; parentId?: string } | null>(null);
 
-  const selectedCategory = mockCategories.find((c) => c.id === selectedCategoryId);
-  const totalSubs = mockCategories.reduce((s, c) => s + c.subcategories.length, 0);
+  const reorder = useReorderCategories();
+  const remove = useDeleteCategory();
+  const removeSub = useDeleteSubcategory(toDelete?.parentId ?? "");
 
-  function toggleCategory(id: string) {
-    setToggleStates((prev) => ({ ...prev, [id]: !prev[id] }));
+  const [dragId, setDragId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (categories.data && categories.data.length > 0 && !selectedCategoryId) {
+      setSelectedCategoryId(categories.data[0].id);
+    }
+  }, [categories.data, selectedCategoryId]);
+
+  const list = categories.data ?? [];
+  const totalSubs = list.reduce((s, c) => s + c.subcategories.length, 0);
+  const selectedCategory = list.find((c) => c.id === selectedCategoryId);
+
+  const onDragStart = (id: string) => setDragId(id);
+  const onDragOver = (e: React.DragEvent) => e.preventDefault();
+  const onDrop = async (targetId: string) => {
+    if (!dragId || dragId === targetId) {
+      setDragId(null);
+      return;
+    }
+    const orderedIds = list.map((c) => c.id);
+    const fromIdx = orderedIds.indexOf(dragId);
+    const toIdx = orderedIds.indexOf(targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    orderedIds.splice(toIdx, 0, orderedIds.splice(fromIdx, 1)[0]);
+    setDragId(null);
+    try {
+      await reorder.mutateAsync(orderedIds);
+      toast.success("Order saved");
+    } catch (err) {
+      toast.error((err as Error).message || "Failed to reorder");
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      if (toDelete.parentId) {
+        await removeSub.mutateAsync(toDelete.id);
+      } else {
+        await remove.mutateAsync(toDelete.id);
+      }
+      toast.success(`Deleted ${toDelete.name}`);
+      setToDelete(null);
+    } catch (err) {
+      toast.error((err as Error).message || "Delete failed");
+    }
+  };
+
+  if (categories.isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64 text-text-tertiary text-sm gap-2">
+        <Loader2 className="w-4 h-4 animate-spin" /> Loading categories…
+      </div>
+    );
   }
-
-  function toggleSub(id: string, defaultVal: boolean) {
-    setSubToggleStates((prev) => ({ ...prev, [id]: id in prev ? !prev[id] : !defaultVal }));
-  }
-
-  const ICON_COLORS = ["#EBF0FF", "#EEEDF0"] as const;
-  const ICON_TEXT_COLORS = ["#1C2951", "#4F5369"] as const;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* Header row */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: -8 }}>
-        <p style={{ fontSize: 12.5, color: "#4F5369" }}>
-          {mockCategories.length} parent categories · {totalSubs} subcategories total
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between -mt-2">
+        <p className="text-text-secondary text-[12.5px]">
+          {list.length} parent categories · {totalSubs} subcategories total
         </p>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2">
-            <Upload style={{ width: 13.5, height: 13.5 }} />
-            Import
-          </button>
-          <button
-            onClick={() => setModalOpen(true)}
-            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 transition-colors flex items-center gap-2"
-          >
-            <Plus style={{ width: 13.5, height: 13.5 }} />
-            Add Category
-          </button>
-        </div>
+        <button
+          onClick={() => {
+            setModalDraft(null);
+            setDefaultParentId(null);
+            setModalOpen(true);
+          }}
+          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 transition-colors flex items-center gap-2"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Add Category
+        </button>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "2fr 3fr", gap: 16 }}>
-        {/* Left: Parent Categories */}
-        <div className="bg-surface rounded-card shadow-card overflow-hidden">
-          <div
-            style={{
-              padding: "16px 20px 12px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              borderBottom: "1px solid #E8E9ED",
-            }}
-          >
+      <div className="grid grid-cols-5 gap-4">
+        <div className="col-span-2 bg-surface rounded-card shadow-card overflow-hidden">
+          <div className="px-5 py-4 flex items-center justify-between border-b border-divider">
             <div>
-              <p style={{ fontSize: 15, fontWeight: 600, color: "#1A1A2E" }}>
-                Parent Categories{" "}
-                <span style={{ color: "#9298A8", fontWeight: 400 }}>({mockCategories.length})</span>
+              <p className="text-[15px] font-semibold text-text-primary">
+                Parent Categories <span className="text-text-tertiary font-normal">({list.length})</span>
               </p>
-              <p style={{ fontSize: 11.5, color: "#9298A8", marginTop: 2 }}>
-                Click to view subcategories
-              </p>
+              <p className="text-[11.5px] text-text-tertiary mt-0.5">Drag to reorder · Click to view subcategories</p>
             </div>
-            <Layers style={{ width: 16, height: 16, color: "#9298A8" }} />
+            <Layers className="w-4 h-4 text-text-tertiary" />
           </div>
-          <div style={{ padding: 12, overflowY: "auto", maxHeight: 700 }}>
-            {mockCategories.map((cat, i) => {
-              const isOpen = selectedCategoryId === cat.id;
-              return (
-                <div
-                  key={cat.id}
-                  onClick={() => setSelectedCategoryId(cat.id)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    padding: "12px",
-                    borderRadius: 10,
-                    background: isOpen ? "rgba(232,160,32,0.08)" : "transparent",
-                    border: isOpen ? "1px solid rgba(232,160,32,0.3)" : "1px solid transparent",
-                    cursor: "pointer",
-                    marginBottom: 4,
-                    transition: "all 0.15s",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 10,
-                      background: ICON_COLORS[i % 2],
-                      color: ICON_TEXT_COLORS[i % 2],
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: 18,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {cat.icon}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <p style={{ fontSize: 13.5, fontWeight: 500, color: "#1A1A2E", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cat.name}</p>
-                    <p style={{ fontSize: 11.5, color: "#9298A8" }}>{cat.subcategories.length} subcategories</p>
-                  </div>
-                  {/* Toggle */}
-                  <div
-                    onClick={(e) => { e.stopPropagation(); toggleCategory(cat.id); }}
-                    style={{
-                      position: "relative",
-                      width: 30,
-                      height: 16,
-                      borderRadius: 100,
-                      background: toggleStates[cat.id] ? "#E8A020" : "#EEEDF0",
-                      border: toggleStates[cat.id] ? "none" : "1px solid #E8E9ED",
-                      cursor: "pointer",
-                      flexShrink: 0,
-                      transition: "background 0.2s",
-                    }}
-                  >
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: toggleStates[cat.id] ? 2 : 1,
-                        left: toggleStates[cat.id] ? 14 : 2,
-                        width: 12,
-                        height: 12,
-                        borderRadius: "50%",
-                        background: "#fff",
-                        boxShadow: "0 1px 2px rgba(0,0,0,0.2)",
-                        transition: "left 0.2s",
-                      }}
-                    />
-                  </div>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setModalOpen(true); }}
-                    style={{ width: 28, height: 28, borderRadius: 7, background: "transparent", border: "none", cursor: "pointer", color: "#9298A8", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
-                  >
-                    <Edit style={{ width: 13, height: 13 }} />
-                  </button>
-                  <button
-                    onClick={(e) => e.stopPropagation()}
-                    style={{ width: 28, height: 28, borderRadius: 7, background: "transparent", border: "none", cursor: "pointer", color: "#E63946", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
-                  >
-                    <Trash2 style={{ width: 13, height: 13 }} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right: Subcategories */}
-        <div className="bg-surface rounded-card shadow-card overflow-hidden">
-          <div
-            style={{
-              padding: "16px 20px 12px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              borderBottom: "1px solid #E8E9ED",
-            }}
-          >
-            <div>
-              <p style={{ fontSize: 11, color: "#9298A8", fontWeight: 500, letterSpacing: 0.4, textTransform: "uppercase" }}>
-                SUBCATEGORIES UNDER
-              </p>
-              <p style={{ fontSize: 15, fontWeight: 600, color: "#1A1A2E", marginTop: 2 }}>
-                {selectedCategory?.icon} {selectedCategory?.name}{" "}
-                <span style={{ color: "#9298A8", fontWeight: 400 }}>({selectedCategory?.subcategories.length ?? 0})</span>
-              </p>
-            </div>
-            <button
-              onClick={() => setModalOpen(true)}
-              className="border border-primary text-primary font-medium text-sm rounded-button h-9 px-3 hover:bg-primary-surface transition-colors flex items-center gap-1.5"
-            >
-              <Plus style={{ width: 13.5, height: 13.5 }} />
-              Add Subcategory
-            </button>
-          </div>
-
-          {selectedCategory && selectedCategory.subcategories.length > 0 ? (
-            <div style={{ padding: 12, overflowY: "auto", maxHeight: 700 }}>
-              {selectedCategory.subcategories.map((sub: Subcategory) => {
-                const subActive = sub.id in subToggleStates ? subToggleStates[sub.id] : sub.active;
-                const slug = `/${sub.name.toLowerCase().replace(/[^a-z]+/g, "-")}`;
+          <div className="p-3 overflow-y-auto max-h-[700px]">
+            {list.length === 0 ? (
+              <EmptyState title="No categories yet" />
+            ) : (
+              list.map((cat) => {
+                const isOpen = selectedCategoryId === cat.id;
                 return (
                   <div
-                    key={sub.id}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 12,
-                      padding: "12px",
-                      borderRadius: 10,
-                      background: "#fff",
-                      border: "1px solid #E8E9ED",
-                      marginBottom: 6,
-                    }}
+                    key={cat.id}
+                    draggable
+                    onDragStart={() => onDragStart(cat.id)}
+                    onDragOver={onDragOver}
+                    onDrop={() => onDrop(cat.id)}
+                    onClick={() => setSelectedCategoryId(cat.id)}
+                    className={`flex items-center gap-3 p-3 rounded-input cursor-pointer mb-1 border transition-all ${
+                      isOpen ? "bg-accent/10 border-accent/30" : "border-transparent hover:bg-surface-variant"
+                    } ${dragId === cat.id ? "opacity-40" : ""}`}
                   >
-                    <div
-                      style={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: 10,
-                        background: "#EEEDF0",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: 18,
-                        flexShrink: 0,
-                      }}
-                    >
-                      📦
+                    <GripVertical className="w-3.5 h-3.5 text-text-tertiary flex-shrink-0 cursor-grab" />
+                    <div className="w-10 h-10 rounded-input bg-primary-surface text-primary flex items-center justify-center text-base font-semibold flex-shrink-0">
+                      {cat.name[0]?.toUpperCase() ?? "?"}
                     </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <p style={{ fontSize: 13.5, fontWeight: 500, color: "#1A1A2E" }}>{sub.name}</p>
-                      <p style={{ fontSize: 11.5, color: "#9298A8", marginTop: 2 }}>{sub.productCount} products</p>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[13.5px] font-medium text-text-primary truncate">{cat.name}</p>
+                      <p className="text-[11.5px] text-text-tertiary">
+                        {cat.subcategories.length} subcategories · {cat.productCount} products
+                      </p>
                     </div>
-                    <span
-                      style={{
-                        padding: "3px 8px",
-                        background: "#EEEDF0",
-                        color: "#4F5369",
-                        borderRadius: 100,
-                        fontSize: 11,
-                        fontWeight: 500,
-                        whiteSpace: "nowrap",
-                        fontFamily: "ui-monospace, Menlo, monospace",
-                      }}
-                    >
-                      SLUG: {slug}
-                    </span>
-                    {/* Toggle */}
-                    <div
-                      onClick={() => toggleSub(sub.id, sub.active)}
-                      style={{
-                        position: "relative",
-                        width: 30,
-                        height: 16,
-                        borderRadius: 100,
-                        background: subActive ? "#E8A020" : "#EEEDF0",
-                        border: subActive ? "none" : "1px solid #E8E9ED",
-                        cursor: "pointer",
-                        flexShrink: 0,
-                        transition: "background 0.2s",
-                      }}
-                    >
-                      <div
-                        style={{
-                          position: "absolute",
-                          top: subActive ? 2 : 1,
-                          left: subActive ? 14 : 2,
-                          width: 12,
-                          height: 12,
-                          borderRadius: "50%",
-                          background: "#fff",
-                          boxShadow: "0 1px 2px rgba(0,0,0,0.2)",
-                          transition: "left 0.2s",
-                        }}
-                      />
-                    </div>
+                    <CategoryToggle cat={cat} />
                     <button
-                      style={{ width: 28, height: 28, borderRadius: 7, background: "#EEEDF0", border: "none", cursor: "pointer", color: "#4F5369", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setModalDraft({
+                          id: cat.id,
+                          name: cat.name,
+                          type: "parent",
+                          active: cat.active,
+                        });
+                        setDefaultParentId(null);
+                        setModalOpen(true);
+                      }}
+                      className="w-7 h-7 rounded-md hover:bg-surface-variant text-text-tertiary flex items-center justify-center"
                     >
-                      <Edit style={{ width: 13, height: 13 }} />
+                      <Edit className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setToDelete({ id: cat.id, name: cat.name });
+                      }}
+                      className="w-7 h-7 rounded-md hover:bg-error-surface text-error flex items-center justify-center"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 );
-              })}
+              })
+            )}
+          </div>
+        </div>
+
+        <div className="col-span-3 bg-surface rounded-card shadow-card overflow-hidden">
+          <div className="px-5 py-4 flex items-center justify-between border-b border-divider">
+            <div>
+              <p className="text-[11px] text-text-tertiary font-medium tracking-wider uppercase">
+                Subcategories under
+              </p>
+              <p className="text-[15px] font-semibold text-text-primary mt-0.5">
+                {selectedCategory?.name ?? "—"}{" "}
+                <span className="text-text-tertiary font-normal">
+                  ({selectedCategory?.subcategories.length ?? 0})
+                </span>
+              </p>
+            </div>
+            {selectedCategory && (
+              <button
+                onClick={() => {
+                  setModalDraft({
+                    name: "",
+                    type: "subcategory",
+                    parentId: selectedCategory.id,
+                  });
+                  setDefaultParentId(selectedCategory.id);
+                  setModalOpen(true);
+                }}
+                className="border border-primary text-primary font-medium text-sm rounded-button h-9 px-3 hover:bg-primary-surface flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Subcategory
+              </button>
+            )}
+          </div>
+          {selectedCategory && selectedCategory.subcategories.length > 0 ? (
+            <div className="p-3 overflow-y-auto max-h-[700px]">
+              {selectedCategory.subcategories.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="flex items-center gap-3 p-3 rounded-input bg-surface border border-divider mb-1.5"
+                >
+                  <div className="w-10 h-10 rounded-input bg-surface-variant flex items-center justify-center text-base flex-shrink-0">
+                    📦
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13.5px] font-medium text-text-primary">{sub.name}</p>
+                    <p className="text-[11.5px] text-text-tertiary mt-0.5">
+                      {sub.productCount ?? 0} products
+                    </p>
+                  </div>
+                  <span className="px-2 py-0.5 bg-surface-variant text-text-secondary rounded-pill text-[11px] font-mono">
+                    /{sub.slug}
+                  </span>
+                  <button
+                    onClick={() =>
+                      setToDelete({
+                        id: sub.id,
+                        name: sub.name,
+                        parentId: selectedCategory.id,
+                      })
+                    }
+                    className="w-7 h-7 rounded-md hover:bg-error-surface text-error flex items-center justify-center"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : selectedCategory ? (
+            <div className="flex flex-col items-center justify-center h-[200px] gap-2">
+              <p className="text-sm text-text-secondary font-medium">No subcategories yet</p>
+              <p className="text-xs text-text-tertiary">Click &ldquo;Add Subcategory&rdquo; above</p>
             </div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: 200, gap: 8 }}>
-              <p style={{ fontSize: 14, color: "#4F5369", fontWeight: 500 }}>No subcategories yet</p>
-              <p style={{ fontSize: 12, color: "#9298A8" }}>Click &ldquo;Add Subcategory&rdquo; to create one</p>
-            </div>
+            <EmptyState title="Select a category" description="Pick a parent on the left to see its subcategories." />
           )}
         </div>
       </div>
 
-      <CategoryModal open={modalOpen} onClose={() => setModalOpen(false)} />
+      <CategoryModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        draft={modalDraft}
+        defaultParentId={defaultParentId}
+      />
+
+      <ConfirmDeleteModal
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        onConfirm={handleConfirmDelete}
+        itemName={toDelete?.name ?? ""}
+        itemType={toDelete?.parentId ? "subcategory" : "category"}
+      />
     </div>
   );
 }

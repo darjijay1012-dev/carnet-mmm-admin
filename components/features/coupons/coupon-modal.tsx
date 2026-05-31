@@ -1,35 +1,91 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
+
 import { ModalWrapper } from "@/components/shared/modal-wrapper";
+import {
+  AdminCoupon,
+  CouponDraft,
+  CouponType,
+  useCreateCoupon,
+  useUpdateCoupon,
+} from "@/lib/api/coupons";
 
 interface CouponModalProps {
   open: boolean;
   onClose: () => void;
+  editing?: AdminCoupon | null;
 }
 
-export function CouponModal({ open, onClose }: CouponModalProps) {
+export function CouponModal({ open, onClose, editing }: CouponModalProps) {
   const [code, setCode] = useState("");
-  const [discountType, setDiscountType] = useState<"percentage" | "flat">("percentage");
-  const [discountValue, setDiscountValue] = useState("");
+  const [title, setTitle] = useState("");
+  const [type, setType] = useState<CouponType>("percentage");
+  const [value, setValue] = useState("");
   const [minOrder, setMinOrder] = useState("");
   const [maxDiscount, setMaxDiscount] = useState("");
   const [usageLimit, setUsageLimit] = useState("");
   const [expiry, setExpiry] = useState("");
-  const [scope, setScope] = useState<"all" | "categories" | "products">("all");
   const [active, setActive] = useState(true);
 
-  const inputCls = "bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal";
+  const create = useCreateCoupon();
+  const update = useUpdateCoupon(editing?.id ?? "");
 
-  function handleSave() {
-    onClose();
+  useEffect(() => {
+    if (open) {
+      setCode(editing?.code ?? "");
+      setTitle(editing?.title ?? "");
+      setType(editing?.type ?? "percentage");
+      setValue(editing?.value != null ? String(editing.value) : "");
+      setMinOrder(editing?.minOrderValue != null ? String(editing.minOrderValue) : "");
+      setMaxDiscount(editing?.maxDiscount != null ? String(editing.maxDiscount) : "");
+      setUsageLimit(editing?.usageLimit != null ? String(editing.usageLimit) : "");
+      setExpiry(editing?.expiresAt ? editing.expiresAt.slice(0, 10) : "");
+      setActive(editing?.active ?? true);
+    }
+  }, [open, editing]);
+
+  const inputCls =
+    "bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal";
+
+  async function handleSave() {
+    if (!code.trim() || !title.trim() || !value) {
+      toast.error("Code, title and discount value are required");
+      return;
+    }
+    const draft: CouponDraft = {
+      code: code.trim().toUpperCase(),
+      title: title.trim(),
+      type,
+      value: Number(value),
+      minOrderValue: minOrder ? Number(minOrder) : undefined,
+      maxDiscount: maxDiscount ? Number(maxDiscount) : undefined,
+      usageLimit: usageLimit ? Number(usageLimit) : undefined,
+      expiresAt: expiry ? new Date(expiry).toISOString() : undefined,
+      active,
+    };
+    try {
+      if (editing) {
+        await update.mutateAsync(draft);
+        toast.success("Coupon updated");
+      } else {
+        await create.mutateAsync(draft);
+        toast.success("Coupon created");
+      }
+      onClose();
+    } catch (err) {
+      toast.error((err as Error).message || "Save failed");
+    }
   }
+
+  const submitting = create.isPending || update.isPending;
 
   return (
     <ModalWrapper
       open={open}
       onClose={onClose}
-      title="Create Coupon"
+      title={editing ? "Edit Coupon" : "Create Coupon"}
       width="max-w-lg"
       footer={
         <>
@@ -41,38 +97,58 @@ export function CouponModal({ open, onClose }: CouponModalProps) {
           </button>
           <button
             onClick={handleSave}
-            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 transition-colors"
+            disabled={submitting}
+            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 transition-colors disabled:opacity-60"
           >
-            Create Coupon
+            {submitting ? "Saving…" : editing ? "Save Coupon" : "Create Coupon"}
           </button>
         </>
       }
     >
       <div className="space-y-4">
-        {/* Code */}
-        <div>
-          <label className="block text-text-secondary text-sm font-medium mb-2">
-            Coupon Code <span className="text-error">*</span>
-          </label>
-          <input
-            type="text"
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="e.g. BACK2SCHOOL"
-            className={inputCls}
-          />
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-text-secondary text-sm font-medium mb-2">
+              Coupon Code <span className="text-error">*</span>
+            </label>
+            <input
+              type="text"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="e.g. BACK2SCHOOL"
+              disabled={!!editing}
+              className={inputCls + (editing ? " opacity-60 cursor-not-allowed" : "")}
+            />
+          </div>
+          <div>
+            <label className="block text-text-secondary text-sm font-medium mb-2">
+              Display Title <span className="text-error">*</span>
+            </label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. 20% off school stationery"
+              className={inputCls}
+            />
+          </div>
         </div>
 
-        {/* Discount Type */}
         <div>
           <label className="block text-text-secondary text-sm font-medium mb-2">Discount Type</label>
           <div className="flex gap-2">
-            {([["percentage", "Percentage (%)"], ["flat", "Flat Amount (₹)"]] as const).map(([val, label]) => (
+            {(
+              [
+                ["percentage", "Percentage (%)"],
+                ["flat", "Flat Amount (₹)"],
+                ["freeship", "Free Shipping"],
+              ] as const
+            ).map(([val, label]) => (
               <button
                 key={val}
-                onClick={() => setDiscountType(val)}
+                onClick={() => setType(val)}
                 className={`flex-1 py-2.5 text-sm font-medium rounded-card border transition-colors ${
-                  discountType === val
+                  type === val
                     ? "bg-accent/10 border-accent text-accent"
                     : "border-divider text-text-secondary hover:border-primary/50"
                 }`}
@@ -83,61 +159,80 @@ export function CouponModal({ open, onClose }: CouponModalProps) {
           </div>
         </div>
 
-        {/* Values */}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-text-secondary text-sm font-medium mb-2">
-              {discountType === "percentage" ? "Discount %" : "Discount ₹"} <span className="text-error">*</span>
+              {type === "percentage" ? "Discount %" : type === "flat" ? "Discount ₹" : "Value"}{" "}
+              <span className="text-error">*</span>
             </label>
-            <input type="number" value={discountValue} onChange={(e) => setDiscountValue(e.target.value)} placeholder="0" className={inputCls} />
+            <input
+              type="number"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder="0"
+              className={inputCls}
+            />
           </div>
           <div>
-            <label className="block text-text-secondary text-sm font-medium mb-2">Min Order Value ₹</label>
-            <input type="number" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} placeholder="0" className={inputCls} />
+            <label className="block text-text-secondary text-sm font-medium mb-2">Min Order ₹</label>
+            <input
+              type="number"
+              value={minOrder}
+              onChange={(e) => setMinOrder(e.target.value)}
+              placeholder="0"
+              className={inputCls}
+            />
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          {discountType === "percentage" && (
+          {type === "percentage" && (
             <div>
               <label className="block text-text-secondary text-sm font-medium mb-2">Max Discount ₹</label>
-              <input type="number" value={maxDiscount} onChange={(e) => setMaxDiscount(e.target.value)} placeholder="0" className={inputCls} />
+              <input
+                type="number"
+                value={maxDiscount}
+                onChange={(e) => setMaxDiscount(e.target.value)}
+                placeholder="0"
+                className={inputCls}
+              />
             </div>
           )}
           <div>
             <label className="block text-text-secondary text-sm font-medium mb-2">Usage Limit</label>
-            <input type="number" value={usageLimit} onChange={(e) => setUsageLimit(e.target.value)} placeholder="100" className={inputCls} />
+            <input
+              type="number"
+              value={usageLimit}
+              onChange={(e) => setUsageLimit(e.target.value)}
+              placeholder="Unlimited"
+              className={inputCls}
+            />
           </div>
         </div>
 
-        {/* Expiry */}
         <div>
           <label className="block text-text-secondary text-sm font-medium mb-2">Expiry Date</label>
-          <input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className={inputCls} />
+          <input
+            type="date"
+            value={expiry}
+            onChange={(e) => setExpiry(e.target.value)}
+            className={inputCls}
+          />
         </div>
 
-        {/* Scope */}
-        <div>
-          <label className="block text-text-secondary text-sm font-medium mb-2">Applies To</label>
-          <select
-            value={scope}
-            onChange={(e) => setScope(e.target.value as typeof scope)}
-            className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
-          >
-            <option value="all">All Products</option>
-            <option value="categories">Specific Categories</option>
-            <option value="products">Specific Products</option>
-          </select>
-        </div>
-
-        {/* Active */}
         <div className="flex items-center justify-between pt-2 border-t border-divider">
           <p className="text-text-primary text-sm font-medium">Active immediately</p>
           <div
             onClick={() => setActive(!active)}
-            className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${active ? "bg-accent" : "bg-surface-variant border border-divider"}`}
+            className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${
+              active ? "bg-accent" : "bg-surface-variant border border-divider"
+            }`}
           >
-            <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${active ? "translate-x-5" : "translate-x-0.5"}`} />
+            <div
+              className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+                active ? "translate-x-5" : "translate-x-0.5"
+              }`}
+            />
           </div>
         </div>
       </div>

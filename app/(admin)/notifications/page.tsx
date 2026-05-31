@@ -1,527 +1,386 @@
 "use client";
 
 import { useState } from "react";
-import { Send, Users, MapPin, Clock, User, TrendingUp } from "lucide-react";
+import {
+  Send, Clock, Users, MapPin, UserMinus, Phone, Loader2, BarChart3,
+} from "lucide-react";
+import toast from "react-hot-toast";
+
+import { EmptyState } from "@/components/shared/empty-state";
+import { StatusChip } from "@/components/shared/status-chip";
+import {
+  NotificationTarget,
+  useAudienceCount,
+  useNotificationHistory,
+  useNotificationStats,
+  useScheduleNotification,
+  useSendNotification,
+} from "@/lib/api/notifications";
 import { formatDate } from "@/lib/utils/date";
-import { mockNotifications } from "@/lib/mock/notifications";
 
-type TargetType = "all" | "city" | "inactive" | "single";
+type Tab = "compose" | "history";
 
-const CITIES = ["Godhra", "Vadodara", "Ahmedabad", "Anand", "Halol", "Lunawada", "Kalol"];
-
-const TARGET_OPTIONS: {
-  value: TargetType;
-  label: string;
-  sub: string;
-  icon: React.ElementType;
-}[] = [
-  { value: "all", label: "All Users", sub: "1,284 customers", icon: Users },
-  { value: "city", label: "By City", sub: "Multi-select cities", icon: MapPin },
-  { value: "inactive", label: "Inactive 7+ days", sub: "342 customers", icon: Clock },
-  { value: "single", label: "Single Customer", sub: "Enter phone number", icon: User },
-];
-
-export default function NotificationsPage() {
-  const [title, setTitle] = useState("🎒 Back to School Sale — 30% off!");
-  const [body, setBody] = useState(
-    "Stock up on all your school stationery essentials before classes restart. Use code BACK2SCHOOL at checkout for 30% off until 31 May."
-  );
-  const [imageUrl, setImageUrl] = useState("");
-  const [deepLink, setDeepLink] = useState("");
-  const [target, setTarget] = useState<TargetType>("all");
-  const [selectedCities, setSelectedCities] = useState<string[]>([]);
-  const [singlePhone, setSinglePhone] = useState("");
-  const [sendNow, setSendNow] = useState(true);
-  const [scheduledAt, setScheduledAt] = useState("");
-
-  function toggleCity(city: string) {
-    setSelectedCities((prev) =>
-      prev.includes(city) ? prev.filter((c) => c !== city) : [...prev, city]
+function StatsPanel({ id }: { id: string }) {
+  const stats = useNotificationStats(id);
+  if (stats.isLoading) {
+    return (
+      <div className="bg-surface rounded-card border border-divider p-4 mt-2 flex items-center gap-2 text-xs text-text-tertiary">
+        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading stats…
+      </div>
     );
   }
+  if (!stats.data) return null;
+  const s = stats.data;
+  return (
+    <div className="bg-surface-variant rounded-input p-3 mt-2 grid grid-cols-4 gap-3 text-xs">
+      <div>
+        <p className="text-text-tertiary">Recipients</p>
+        <p className="text-text-primary font-semibold mt-0.5">{s.totalRecipients}</p>
+      </div>
+      <div>
+        <p className="text-text-tertiary">Delivered</p>
+        <p className="text-text-primary font-semibold mt-0.5">
+          {s.deliveredCount}{" "}
+          <span className="text-text-tertiary font-normal">({s.deliveryRate}%)</span>
+        </p>
+      </div>
+      <div>
+        <p className="text-text-tertiary">Opened</p>
+        <p className="text-text-primary font-semibold mt-0.5">
+          {s.openCount} <span className="text-text-tertiary font-normal">({s.openRate}%)</span>
+        </p>
+      </div>
+      <div>
+        <p className="text-text-tertiary">Failed</p>
+        <p className="text-text-primary font-semibold mt-0.5">{s.failedCount}</p>
+      </div>
+    </div>
+  );
+}
+
+export default function NotificationsPage() {
+  const [tab, setTab] = useState<Tab>("compose");
+
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [deepLink, setDeepLink] = useState("");
+  const [target, setTarget] = useState<NotificationTarget>("all");
+  const [citiesInput, setCitiesInput] = useState("");
+  const [phone, setPhone] = useState("");
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState("");
+
+  const cities = citiesInput
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const audience = useAudienceCount({ target, cities, phone });
+  const send = useSendNotification();
+  const schedule = useScheduleNotification();
+  const history = useNotificationHistory({ page: 1, limit: 50 });
+
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const reset = () => {
+    setTitle("");
+    setBody("");
+    setImageUrl("");
+    setDeepLink("");
+    setCitiesInput("");
+    setPhone("");
+    setScheduledAt("");
+    setScheduleEnabled(false);
+  };
+
+  const handleSend = async () => {
+    if (!title.trim() || !body.trim()) {
+      toast.error("Title and body are required");
+      return;
+    }
+    try {
+      if (scheduleEnabled) {
+        if (!scheduledAt) {
+          toast.error("Pick a schedule time");
+          return;
+        }
+        await schedule.mutateAsync({
+          title: title.trim(),
+          body: body.trim(),
+          imageUrl: imageUrl.trim() || undefined,
+          deepLink: deepLink.trim() || undefined,
+          target,
+          targetCities: target === "city" ? cities : undefined,
+          targetPhone: target === "single" ? phone.trim() : undefined,
+          scheduledAt: new Date(scheduledAt).toISOString(),
+        });
+        toast.success("Notification scheduled");
+      } else {
+        const result = await send.mutateAsync({
+          title: title.trim(),
+          body: body.trim(),
+          imageUrl: imageUrl.trim() || undefined,
+          deepLink: deepLink.trim() || undefined,
+          target,
+          targetCities: target === "city" ? cities : undefined,
+          targetPhone: target === "single" ? phone.trim() : undefined,
+          sendNow: true,
+        });
+        toast.success(`Sent to ${result.totalRecipients} recipients`);
+      }
+      reset();
+      setTab("history");
+    } catch (err) {
+      toast.error((err as Error).message || "Failed to send");
+    }
+  };
+
+  const TARGETS: { v: NotificationTarget; label: string; icon: React.ElementType }[] = [
+    { v: "all", label: "All users", icon: Users },
+    { v: "city", label: "By city", icon: MapPin },
+    { v: "inactive", label: "Inactive 30+ days", icon: UserMinus },
+    { v: "single", label: "Single user", icon: Phone },
+  ];
 
   return (
     <div>
-      <div style={{ display: "grid", gridTemplateColumns: "55fr 45fr", gap: 16 }}>
-        {/* LEFT — Compose */}
-        <div className="bg-surface rounded-card shadow-card p-5 overflow-auto">
-          <p style={{ fontSize: 15, fontWeight: 600, marginBottom: 16, color: "#1A1A2E" }}>
-            Send New Notification
-          </p>
+      <div className="flex items-center gap-2 mb-4 -mt-2">
+        {(["compose", "history"] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`px-4 py-2 rounded-pill text-sm font-medium transition-colors ${
+              tab === t ? "bg-primary text-white" : "bg-surface text-text-primary border border-divider"
+            }`}
+          >
+            {t === "compose" ? "Compose" : "History"}
+          </button>
+        ))}
+      </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            {/* Title */}
+      {tab === "compose" ? (
+        <div className="grid grid-cols-3 gap-4">
+          <div className="col-span-2 bg-surface rounded-card shadow-card p-5 space-y-4">
+            <h3 className="text-text-primary font-semibold text-base">Compose</h3>
             <div>
-              <label className="block text-text-secondary text-xs font-medium mb-1.5">
-                Notification Title <span className="text-error">*</span>
+              <label className="block text-xs font-medium text-text-secondary mb-1.5">
+                Title <span className="text-error">*</span>
               </label>
               <input
-                type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Back to School Sale — 30% OFF!"
-                className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal"
+                maxLength={120}
+                placeholder="Up to 120 characters"
+                className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm w-full focus:outline-none focus:border-primary"
               />
-              <p className="text-text-tertiary text-xs mt-1">
-                Up to 65 characters · current: {title.length}
-              </p>
             </div>
-
-            {/* Body */}
             <div>
-              <label className="block text-text-secondary text-xs font-medium mb-1.5">
-                Message Body <span className="text-error">*</span>
+              <label className="block text-xs font-medium text-text-secondary mb-1.5">
+                Body <span className="text-error">*</span>
               </label>
               <textarea
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                rows={3}
-                className="bg-surface-variant border border-divider rounded-input px-3 py-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal resize-none"
+                maxLength={500}
+                rows={4}
+                placeholder="Push notification body — keep it punchy"
+                className="bg-surface-variant border border-divider rounded-input p-3 text-sm w-full focus:outline-none focus:border-primary resize-none"
               />
-              <p className="text-text-tertiary text-xs mt-1">{body.length}/240 characters</p>
+              <p className="text-[11px] text-text-tertiary mt-1 text-right">{body.length}/500</p>
             </div>
-
-            {/* Image + Deep Link */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-text-secondary text-xs font-medium mb-1.5">
+                <label className="block text-xs font-medium text-text-secondary mb-1.5">
                   Image URL (optional)
                 </label>
                 <input
-                  type="url"
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://cdn.huseni.in/..."
-                  className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal"
+                  placeholder="https://…"
+                  className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm w-full focus:outline-none focus:border-primary"
                 />
               </div>
               <div>
-                <label className="block text-text-secondary text-xs font-medium mb-1.5">
-                  Deep Link (optional)
+                <label className="block text-xs font-medium text-text-secondary mb-1.5">
+                  Deep link (optional)
                 </label>
                 <input
-                  type="text"
                   value={deepLink}
                   onChange={(e) => setDeepLink(e.target.value)}
-                  placeholder="/offers/back-to-school"
-                  className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal"
+                  placeholder="/products/123"
+                  className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm w-full focus:outline-none focus:border-primary"
                 />
               </div>
             </div>
 
-            {/* Target Audience */}
             <div>
-              <p
-                style={{
-                  fontSize: 12,
-                  fontWeight: 500,
-                  color: "#4F5369",
-                  marginBottom: 8,
-                  letterSpacing: 0.3,
-                }}
-              >
-                TARGET AUDIENCE
-              </p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {TARGET_OPTIONS.map(({ value, label, sub, icon: Icon }) => {
-                  const on = target === value;
-                  return (
-                    <div
-                      key={value}
-                      onClick={() => setTarget(value)}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 12,
-                        padding: 12,
-                        borderRadius: 10,
-                        border: on ? "1.5px solid #E8A020" : "1px solid #E8E9ED",
-                        background: on ? "rgba(232,160,32,0.04)" : "#fff",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: 18,
-                          height: 18,
-                          borderRadius: "50%",
-                          border: `2px solid ${on ? "#E8A020" : "#E8E9ED"}`,
-                          background: on ? "#E8A020" : "transparent",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          flexShrink: 0,
-                        }}
-                      >
-                        {on && (
-                          <div
-                            style={{
-                              width: 7,
-                              height: 7,
-                              borderRadius: "50%",
-                              background: "#fff",
-                            }}
-                          />
-                        )}
-                      </div>
-                      <Icon
-                        style={{
-                          width: 16,
-                          height: 16,
-                          color: on ? "#E8A020" : "#4F5369",
-                          flexShrink: 0,
-                        }}
-                      />
-                      <div style={{ flex: 1 }}>
-                        <p style={{ fontSize: 13, fontWeight: 500, color: "#1A1A2E" }}>{label}</p>
-                        <p style={{ fontSize: 11.5, color: "#9298A8", marginTop: 1 }}>{sub}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-                {target === "city" && (
-                  <div className="flex flex-wrap gap-2 px-1">
-                    {CITIES.map((city) => (
-                      <button
-                        key={city}
-                        type="button"
-                        onClick={() => toggleCity(city)}
-                        className={`px-3 py-1 text-xs font-medium rounded-pill border transition-colors ${
-                          selectedCities.includes(city)
-                            ? "bg-accent text-text-primary border-accent"
-                            : "bg-surface-variant text-text-secondary border-divider hover:border-accent"
-                        }`}
-                      >
-                        {city}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {target === "single" && (
-                  <input
-                    type="tel"
-                    value={singlePhone}
-                    onChange={(e) => setSinglePhone(e.target.value)}
-                    placeholder="+91 98765 43210"
-                    className="bg-surface-variant border border-divider rounded-input h-10 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal"
-                  />
-                )}
+              <label className="block text-xs font-medium text-text-secondary mb-2">Audience</label>
+              <div className="grid grid-cols-4 gap-2">
+                {TARGETS.map(({ v, label, icon: Icon }) => (
+                  <button
+                    key={v}
+                    onClick={() => setTarget(v)}
+                    className={`flex flex-col items-center gap-2 p-3 rounded-card border transition-colors ${
+                      target === v
+                        ? "border-accent bg-accent/5 text-accent"
+                        : "border-divider text-text-secondary hover:border-primary/50"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span className="text-xs font-medium text-center">{label}</span>
+                  </button>
+                ))}
               </div>
-            </div>
-
-            {/* Schedule */}
-            <div>
-              <p
-                style={{
-                  fontSize: 12,
-                  fontWeight: 500,
-                  color: "#4F5369",
-                  marginBottom: 8,
-                  letterSpacing: 0.3,
-                }}
-              >
-                SCHEDULE
-              </p>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: 12,
-                  borderRadius: 10,
-                  border: "1px solid #E8E9ED",
-                  marginBottom: 8,
-                }}
-              >
-                <button
-                  onClick={() => setSendNow(!sendNow)}
-                  style={{
-                    width: 40,
-                    height: 22,
-                    borderRadius: 100,
-                    border: "none",
-                    cursor: "pointer",
-                    background: sendNow ? "#E8A020" : "#EEEDF0",
-                    position: "relative",
-                    flexShrink: 0,
-                    transition: "background 0.15s",
-                  }}
-                >
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: 2,
-                      left: sendNow ? 20 : 2,
-                      width: 18,
-                      height: 18,
-                      borderRadius: "50%",
-                      background: "#fff",
-                      transition: "left 0.15s",
-                      display: "block",
-                      boxShadow: "0 1px 3px rgba(0,0,0,0.2)",
-                    }}
-                  />
-                </button>
-                <div>
-                  <p style={{ fontSize: 13, fontWeight: 500, color: "#1A1A2E" }}>Send Now</p>
-                  <p style={{ fontSize: 11.5, color: "#9298A8" }}>
-                    Notification will fire immediately
-                  </p>
-                </div>
-              </div>
-              {!sendNow && (
+              {target === "city" && (
                 <input
-                  type="datetime-local"
-                  value={scheduledAt}
-                  onChange={(e) => setScheduledAt(e.target.value)}
-                  className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
+                  value={citiesInput}
+                  onChange={(e) => setCitiesInput(e.target.value)}
+                  placeholder="Godhra, Halol, Vadodara"
+                  className="mt-3 bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm w-full focus:outline-none focus:border-primary"
+                />
+              )}
+              {target === "single" && (
+                <input
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+919876543210"
+                  className="mt-3 bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm w-full focus:outline-none focus:border-primary"
                 />
               )}
             </div>
 
-            {/* Send Button */}
-            <button className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button flex items-center justify-center gap-2 w-full transition-colors" style={{ height: 52 }}>
-              <Send className="w-4 h-4" />
-              {sendNow ? "Send Notification to 1,284 Users" : "Schedule Notification"}
-            </button>
+            <div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={scheduleEnabled}
+                  onChange={(e) => setScheduleEnabled(e.target.checked)}
+                  className="accent-accent"
+                />
+                <span className="text-sm text-text-primary">Schedule for later</span>
+              </label>
+              {scheduleEnabled && (
+                <input
+                  type="datetime-local"
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                  className="mt-2 bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm w-full focus:outline-none focus:border-primary"
+                />
+              )}
+            </div>
+
+            <div className="flex justify-end gap-3 pt-3 border-t border-divider">
+              <button
+                onClick={reset}
+                className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant"
+              >
+                Clear
+              </button>
+              <button
+                onClick={handleSend}
+                disabled={send.isPending || schedule.isPending}
+                className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 flex items-center gap-2 disabled:opacity-60"
+              >
+                {scheduleEnabled ? <Clock className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+                {scheduleEnabled
+                  ? schedule.isPending
+                    ? "Scheduling…"
+                    : "Schedule"
+                  : send.isPending
+                  ? "Sending…"
+                  : "Send Now"}
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-surface rounded-card shadow-card p-5">
+            <h3 className="text-text-primary font-semibold text-base mb-4 flex items-center gap-2">
+              <Users className="w-4 h-4 text-text-secondary" />
+              Audience size
+            </h3>
+            <div className="text-center py-6">
+              {audience.isLoading ? (
+                <Loader2 className="w-6 h-6 text-text-tertiary animate-spin mx-auto" />
+              ) : audience.data ? (
+                <>
+                  <p className="text-4xl font-semibold text-text-primary">
+                    {audience.data.count.toLocaleString("en-IN")}
+                  </p>
+                  <p className="text-xs text-text-tertiary mt-1">
+                    will receive this notification
+                  </p>
+                </>
+              ) : (
+                <p className="text-sm text-text-tertiary">Fill audience details</p>
+              )}
+            </div>
+            <div className="text-xs text-text-tertiary mt-2">
+              Calls <span className="font-mono">/v1/admin/notifications/audience-count</span> live as
+              you change targeting.
+            </div>
           </div>
         </div>
-
-        {/* RIGHT — Preview + History */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {/* Phone Preview */}
-          <div className="bg-surface rounded-card shadow-card p-5">
-            <p style={{ fontSize: 14, fontWeight: 600, color: "#1A1A2E", marginBottom: 4 }}>
-              Live Preview
-            </p>
-            <p style={{ fontSize: 11.5, color: "#4F5369", marginBottom: 12 }}>
-              How customers will see it on their lock screen
-            </p>
-            <div
-              style={{
-                background: "linear-gradient(135deg, #2d1f3d, #1a1730)",
-                borderRadius: 24,
-                padding: "14px 16px",
-                display: "flex",
-                flexDirection: "column",
-                gap: 8,
-              }}
-            >
-              <p
-                style={{
-                  textAlign: "center",
-                  color: "rgba(255,255,255,0.7)",
-                  fontSize: 10,
-                  marginBottom: 4,
-                }}
-              >
-                9:41 · Sunday, 17 May
-              </p>
-              <div
-                style={{
-                  background: "rgba(255,255,255,0.18)",
-                  backdropFilter: "blur(20px)",
-                  borderRadius: 14,
-                  padding: 12,
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 10,
-                }}
-              >
+      ) : (
+        <div className="bg-surface rounded-card shadow-card p-5">
+          <h3 className="text-text-primary font-semibold text-base mb-4">History</h3>
+          {history.isLoading && (history.data?.data ?? []).length === 0 ? (
+            <div className="py-12 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" /> Loading history…
+            </div>
+          ) : (history.data?.data ?? []).length === 0 ? (
+            <EmptyState
+              icon={Send}
+              title="No notifications sent yet"
+              description="Compose your first push from the Compose tab."
+            />
+          ) : (
+            <div className="space-y-3">
+              {(history.data?.data ?? []).map((n) => (
                 <div
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 8,
-                    background: "#E8A020",
-                    color: "#1C2951",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 17,
-                    fontWeight: 700,
-                    flexShrink: 0,
-                  }}
+                  key={n.id}
+                  className="border border-divider rounded-card p-4 hover:bg-surface-variant/30 transition-colors"
                 >
-                  H
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "baseline",
-                    }}
-                  >
-                    <span style={{ color: "#fff", fontSize: 12, fontWeight: 600 }}>
-                      Huseni Hub
-                    </span>
-                    <span style={{ color: "rgba(255,255,255,0.6)", fontSize: 10 }}>now</span>
-                  </div>
-                  <p
-                    style={{
-                      color: "#fff",
-                      fontSize: 13,
-                      fontWeight: 600,
-                      marginTop: 4,
-                      lineHeight: 1.3,
-                    }}
-                  >
-                    {title || "Notification Title"}
-                  </p>
-                  <p
-                    style={{
-                      color: "rgba(255,255,255,0.85)",
-                      fontSize: 12,
-                      marginTop: 3,
-                      lineHeight: 1.4,
-                      overflow: "hidden",
-                      display: "-webkit-box",
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: "vertical" as const,
-                    }}
-                  >
-                    {body || "Your message will appear here..."}
-                  </p>
-                </div>
-              </div>
-              <p
-                style={{
-                  textAlign: "center",
-                  color: "rgba(255,255,255,0.5)",
-                  fontSize: 9,
-                  marginTop: 4,
-                }}
-              >
-                Slide to unlock · iPhone preview
-              </p>
-            </div>
-          </div>
-
-          {/* Notification History */}
-          <div className="bg-surface rounded-card shadow-card overflow-hidden flex flex-col flex-1">
-            <div className="p-5 pb-2.5 flex items-center justify-between">
-              <div>
-                <p style={{ fontSize: 15, fontWeight: 600, color: "#1A1A2E" }}>
-                  Sent Notifications{" "}
-                  <span style={{ color: "#9298A8", fontWeight: 400 }}>
-                    ({mockNotifications.length})
-                  </span>
-                </p>
-                <p style={{ fontSize: 11.5, color: "#9298A8", marginTop: 2 }}>Last 30 days</p>
-              </div>
-              <span
-                style={{
-                  fontSize: 12,
-                  color: "#E8A020",
-                  fontWeight: 500,
-                  cursor: "pointer",
-                }}
-              >
-                View All →
-              </span>
-            </div>
-
-            <div className="overflow-auto px-5 pb-5">
-              {mockNotifications.map((notif) => {
-                const openRate = Math.round((notif.openCount / notif.deliveredCount) * 100);
-                return (
-                  <div
-                    key={notif.id}
-                    style={{ padding: "14px 0", borderBottom: "1px solid #E8E9ED" }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "baseline",
-                        justifyContent: "space-between",
-                        gap: 8,
-                      }}
-                    >
-                      <p
-                        style={{
-                          fontSize: 13,
-                          fontWeight: 600,
-                          color: "#1A1A2E",
-                          flex: 1,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {notif.title}
-                      </p>
-                      <span style={{ fontSize: 11, color: "#9298A8", flexShrink: 0 }}>
-                        {formatDate(notif.sentAt)}
-                      </span>
-                    </div>
-                    <p
-                      style={{
-                        fontSize: 11.5,
-                        color: "#4F5369",
-                        marginTop: 3,
-                        lineHeight: 1.45,
-                      }}
-                    >
-                      {notif.body}
-                    </p>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 10,
-                        marginTop: 8,
-                      }}
-                    >
-                      <span
-                        style={{
-                          padding: "2px 8px",
-                          background: "#EEEDF0",
-                          borderRadius: 100,
-                          fontSize: 10.5,
-                          color: "#4F5369",
-                          fontWeight: 500,
-                        }}
-                      >
-                        {notif.targetLabel}
-                      </span>
-                      <span style={{ fontSize: 11, color: "#9298A8" }}>·</span>
-                      <div className="flex items-center gap-1">
-                        <TrendingUp style={{ width: 11, height: 11, color: "#9298A8" }} />
-                        <span style={{ fontSize: 11, color: "#4F5369", fontWeight: 500 }}>
-                          {Math.round((notif.deliveredCount * openRate) / 100)} / {notif.deliveredCount} opened ({openRate}%)
-                        </span>
-                      </div>
-                      <div
-                        style={{
-                          flex: 1,
-                          height: 4,
-                          background: "#EEEDF0",
-                          borderRadius: 2,
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: `${openRate}%`,
-                            height: "100%",
-                            background:
-                              openRate > 50
-                                ? "#2D9B4E"
-                                : openRate > 25
-                                ? "#E8A020"
-                                : "#F59E0B",
-                            borderRadius: 2,
-                          }}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-text-primary font-semibold text-sm">{n.title}</p>
+                        <StatusChip
+                          status={
+                            n.status === "sent"
+                              ? "Delivered"
+                              : n.status === "scheduled"
+                              ? "Pending"
+                              : n.status === "cancelled"
+                              ? "Cancelled"
+                              : "Failed"
+                          }
                         />
                       </div>
+                      <p className="text-xs text-text-secondary mt-1 line-clamp-2">{n.body}</p>
+                      <div className="flex items-center gap-3 mt-2 text-[11px] text-text-tertiary">
+                        <span>{n.targetLabel}</span>
+                        {n.sentAt && <span>Sent {formatDate(n.sentAt)}</span>}
+                        {n.scheduledAt && !n.sentAt && (
+                          <span>Scheduled for {formatDate(n.scheduledAt)}</span>
+                        )}
+                      </div>
                     </div>
+                    <button
+                      onClick={() => setExpandedId(expandedId === n.id ? null : n.id)}
+                      className="border border-divider text-text-secondary text-xs rounded-button h-8 px-3 hover:bg-surface-variant flex items-center gap-1 flex-shrink-0"
+                    >
+                      <BarChart3 className="w-3.5 h-3.5" />
+                      {expandedId === n.id ? "Hide" : "Stats"}
+                    </button>
                   </div>
-                );
-              })}
+                  {expandedId === n.id && <StatsPanel id={n.id} />}
+                </div>
+              ))}
             </div>
-          </div>
+          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

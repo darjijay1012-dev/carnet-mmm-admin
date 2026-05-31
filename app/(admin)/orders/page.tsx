@@ -1,21 +1,30 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ColumnDef } from "@tanstack/react-table";
-import { Eye, Download } from "lucide-react";
+import { Eye, Download, Loader2 } from "lucide-react";
+import toast from "react-hot-toast";
+
 import { SearchInput } from "@/components/shared/search-input";
 import { StatusChip } from "@/components/shared/status-chip";
 import { DataTable } from "@/components/shared/data-table";
+import { ModalWrapper } from "@/components/shared/modal-wrapper";
+import {
+  ADMIN_ORDER_STATUSES,
+  AdminOrderListRow,
+  AdminOrderStatus,
+  exportOrders,
+  useAdminOrderCounts,
+  useAdminOrders,
+  useBulkUpdateOrderStatus,
+} from "@/lib/api/orders";
 import { formatINR } from "@/lib/utils/currency";
 import { formatDate } from "@/lib/utils/date";
-import { mockOrders } from "@/lib/mock/orders";
-import { Order } from "@/lib/types/order";
-import { OrderStatus } from "@/lib/types/common";
 
-type FilterTab = "All" | OrderStatus;
+type FilterTab = "All" | AdminOrderStatus;
 
-const TABS: { label: string; value: FilterTab; count?: number }[] = [
+const TABS: { label: string; value: FilterTab }[] = [
   { label: "All", value: "All" },
   { label: "New", value: "Placed" },
   { label: "Confirmed", value: "Confirmed" },
@@ -30,33 +39,116 @@ const TABS: { label: string; value: FilterTab; count?: number }[] = [
 export default function OrdersPage() {
   const [activeTab, setActiveTab] = useState<FilterTab>("All");
   const [search, setSearch] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [bulkStatus, setBulkStatus] = useState<AdminOrderStatus>("Confirmed");
+  const [bulkNote, setBulkNote] = useState("");
+  const [exporting, setExporting] = useState(false);
 
-  const tabCounts = useMemo(() => {
-    const counts: Record<string, number> = { All: mockOrders.length };
-    mockOrders.forEach((o) => {
-      counts[o.status] = (counts[o.status] ?? 0) + 1;
-    });
-    return counts;
-  }, []);
+  const filters = {
+    status: activeTab,
+    search: search.trim() || undefined,
+    dateFrom: dateFrom || undefined,
+    dateTo: dateTo || undefined,
+  };
 
-  const filtered = useMemo(() => {
-    let list = mockOrders;
-    if (activeTab !== "All") list = list.filter((o) => o.status === activeTab);
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (o) =>
-          o.id.toLowerCase().includes(q) ||
-          o.customer.toLowerCase().includes(q) ||
-          o.city.toLowerCase().includes(q)
-      );
+  const { data, isLoading, isFetching } = useAdminOrders({
+    ...filters,
+    page,
+    limit: 20,
+  });
+  const counts = useAdminOrderCounts();
+  const bulk = useBulkUpdateOrderStatus();
+
+  const rows = data?.data ?? [];
+  const meta = data?.meta;
+  const allSelected =
+    rows.length > 0 && rows.every((r) => selectedIds.has(r.id));
+
+  const toggleAll = () => {
+    if (allSelected) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        rows.forEach((r) => next.delete(r.id));
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        rows.forEach((r) => next.add(r.id));
+        return next;
+      });
     }
-    return list;
-  }, [activeTab, search]);
+  };
 
-  const pendingAction = mockOrders.filter((o) => o.status === "Placed" || o.status === "Confirmed").length;
+  const toggleOne = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
-  const columns: ColumnDef<Order>[] = [
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      await exportOrders(filters);
+      toast.success("Export downloaded");
+    } catch (err) {
+      toast.error((err as Error).message || "Export failed");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const submitBulk = async () => {
+    if (selectedIds.size === 0) return;
+    try {
+      const result = await bulk.mutateAsync({
+        ids: Array.from(selectedIds),
+        status: bulkStatus,
+        note: bulkNote.trim() || undefined,
+      });
+      toast.success(
+        `Updated ${result.modified} of ${result.matched} orders${
+          result.errors.length ? ` · ${result.errors.length} errors` : ""
+        }`,
+      );
+      setBulkModalOpen(false);
+      setSelectedIds(new Set());
+      setBulkNote("");
+    } catch (err) {
+      toast.error((err as Error).message || "Bulk update failed");
+    }
+  };
+
+  const columns: ColumnDef<AdminOrderListRow>[] = [
+    {
+      id: "select",
+      header: () => (
+        <input
+          type="checkbox"
+          checked={allSelected}
+          onChange={toggleAll}
+          className="accent-accent"
+        />
+      ),
+      cell: ({ row }) => (
+        <input
+          type="checkbox"
+          checked={selectedIds.has(row.original.id)}
+          onChange={() => toggleOne(row.original.id)}
+          onClick={(e) => e.stopPropagation()}
+          className="accent-accent"
+        />
+      ),
+      enableSorting: false,
+      size: 40,
+    },
     {
       accessorKey: "id",
       header: "Order ID",
@@ -83,15 +175,20 @@ export default function OrdersPage() {
     {
       accessorKey: "date",
       header: "Date",
-      cell: ({ row }) => (
-        <span className="text-text-secondary text-sm">{formatDate(row.original.date)}</span>
-      ),
+      cell: ({ row }) =>
+        row.original.date ? (
+          <span className="text-text-secondary text-sm">{formatDate(row.original.date)}</span>
+        ) : (
+          <span className="text-text-tertiary text-sm">—</span>
+        ),
     },
     {
       accessorKey: "itemCount",
       header: "Items",
       cell: ({ row }) => (
-        <span className="text-text-secondary text-sm">{row.original.itemCount} item{row.original.itemCount !== 1 ? "s" : ""}</span>
+        <span className="text-text-secondary text-sm">
+          {row.original.itemCount} item{row.original.itemCount !== 1 ? "s" : ""}
+        </span>
       ),
     },
     {
@@ -118,10 +215,7 @@ export default function OrdersPage() {
       header: "",
       enableSorting: false,
       cell: ({ row }) => (
-        <Link
-          href={`/orders/${row.original.id}`}
-          onClick={(e) => e.stopPropagation()}
-        >
+        <Link href={`/orders/${row.original.id}`} onClick={(e) => e.stopPropagation()}>
           <button className="text-text-tertiary hover:text-primary transition-colors p-1">
             <Eye className="w-4 h-4" />
           </button>
@@ -132,44 +226,54 @@ export default function OrdersPage() {
 
   return (
     <div>
-      {/* Filter bar — pill tabs + search + export in one card */}
+      {/* Bulk actions bar */}
+      {selectedIds.size > 0 && (
+        <div className="bg-primary text-white rounded-card px-4 py-3 mb-3 flex items-center gap-3">
+          <span className="text-sm font-medium">{selectedIds.size} selected</span>
+          <button
+            onClick={() => setBulkModalOpen(true)}
+            className="bg-accent text-text-primary text-xs font-semibold rounded-pill px-3 py-1.5"
+          >
+            Update Status
+          </button>
+          <button
+            onClick={() => setSelectedIds(new Set())}
+            className="text-xs text-white/70 hover:text-white"
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
+      {/* Filter bar */}
       <div className="bg-surface rounded-card shadow-card p-3 mb-4">
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Pill filter tabs */}
           <div className="flex gap-1.5 flex-wrap">
             {TABS.map((tab) => {
-              const count = tabCounts[tab.value === "All" ? "All" : tab.value] ?? 0;
+              const count =
+                tab.value === "All"
+                  ? counts.data?.All ?? 0
+                  : counts.data?.[tab.value as AdminOrderStatus] ?? 0;
               const active = activeTab === tab.value;
               return (
                 <button
                   key={tab.value}
-                  onClick={() => setActiveTab(tab.value)}
-                  style={{
-                    padding: "7px 12px",
-                    borderRadius: 100,
-                    background: active ? "#1C2951" : "#fff",
-                    border: active ? "none" : "1px solid #E8E9ED",
-                    color: active ? "#fff" : "#1A1A2E",
-                    fontSize: 12,
-                    fontWeight: 500,
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    whiteSpace: "nowrap",
+                  onClick={() => {
+                    setActiveTab(tab.value);
+                    setPage(1);
                   }}
+                  className={`inline-flex items-center gap-1.5 rounded-pill px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                    active
+                      ? "bg-primary text-white border-0"
+                      : "bg-surface text-text-primary border border-divider"
+                  }`}
                 >
                   {tab.label}
                   {count > 0 && (
                     <span
-                      style={{
-                        background: active ? "rgba(255,255,255,0.18)" : "#EEEDF0",
-                        color: active ? "#fff" : "#4F5369",
-                        padding: "1px 7px",
-                        borderRadius: 100,
-                        fontSize: 10.5,
-                        fontWeight: 600,
-                      }}
+                      className={`px-1.5 rounded-pill text-[10.5px] font-semibold ${
+                        active ? "bg-white/20 text-white" : "bg-surface-variant text-text-secondary"
+                      }`}
                     >
                       {count}
                     </span>
@@ -179,37 +283,148 @@ export default function OrdersPage() {
             })}
           </div>
           <div className="flex-1" />
-          {/* Date range */}
-          <div
-            className="flex items-center gap-2 bg-surface-variant rounded-input px-3 text-text-secondary text-xs"
-            style={{ height: 36 }}
-          >
-            📅 01 May → 17 May 2026
+          <div className="flex items-center gap-2 bg-surface-variant rounded-input px-3 h-9 text-text-secondary text-xs">
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setPage(1);
+              }}
+              className="bg-transparent border-0 focus:outline-none text-xs"
+            />
+            <span>→</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setPage(1);
+              }}
+              className="bg-transparent border-0 focus:outline-none text-xs"
+            />
           </div>
-          {/* Search */}
           <SearchInput
             placeholder="Search order ID or customer…"
             value={search}
-            onChange={setSearch}
+            onChange={(v) => {
+              setSearch(v);
+              setPage(1);
+            }}
             width="w-52"
           />
-          {/* Export */}
-          <button className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 flex-shrink-0">
+          <button
+            onClick={handleExport}
+            disabled={exporting}
+            className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 flex-shrink-0 disabled:opacity-50"
+          >
             <Download className="w-3.5 h-3.5" />
-            Export CSV
+            {exporting ? "Exporting…" : "Export CSV"}
           </button>
         </div>
       </div>
 
       {/* Table */}
       <div className="bg-surface rounded-card shadow-card overflow-hidden">
-        <DataTable
-          columns={columns}
-          data={filtered}
-          emptyTitle="No orders found"
-          emptyDescription="Try adjusting the filters or search query"
-        />
+        {isLoading && rows.length === 0 ? (
+          <div className="py-16 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            Loading orders…
+          </div>
+        ) : (
+          <>
+            <DataTable
+              columns={columns}
+              data={rows}
+              emptyTitle="No orders found"
+              emptyDescription="Try adjusting the filters or search query"
+            />
+            {meta && (meta.totalPages ?? 1) > 1 && (
+              <div className="flex items-center justify-between px-4 py-3 border-t border-divider">
+                <span className="text-xs text-text-tertiary">
+                  Page {meta.page ?? 1} of {meta.totalPages ?? 1} · {meta.total ?? 0} total
+                  {isFetching ? " · refreshing…" : ""}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={(meta.page ?? 1) <= 1}
+                    className="px-3 py-1 text-xs rounded-input border border-divider disabled:opacity-40 hover:bg-surface-variant"
+                  >
+                    Prev
+                  </button>
+                  <button
+                    onClick={() => setPage((p) => p + 1)}
+                    disabled={(meta.page ?? 1) >= (meta.totalPages ?? 1)}
+                    className="px-3 py-1 text-xs rounded-input border border-divider disabled:opacity-40 hover:bg-surface-variant"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </div>
+
+      <ModalWrapper
+        open={bulkModalOpen}
+        onClose={() => setBulkModalOpen(false)}
+        title={`Update ${selectedIds.size} order${selectedIds.size === 1 ? "" : "s"}`}
+        width="max-w-md"
+        footer={
+          <>
+            <button
+              onClick={() => setBulkModalOpen(false)}
+              className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={submitBulk}
+              disabled={bulk.isPending}
+              className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 disabled:opacity-60"
+            >
+              {bulk.isPending ? "Updating…" : "Confirm Update"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="text-xs font-medium text-text-secondary mb-1 block">
+              New Status
+            </label>
+            <select
+              value={bulkStatus}
+              onChange={(e) => setBulkStatus(e.target.value as AdminOrderStatus)}
+              className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary w-full focus:outline-none focus:border-primary"
+            >
+              {ADMIN_ORDER_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-medium text-text-secondary mb-1 block">
+              Note (optional)
+            </label>
+            <textarea
+              value={bulkNote}
+              onChange={(e) => setBulkNote(e.target.value)}
+              rows={3}
+              placeholder="Internal note to attach to each timeline entry"
+              className="bg-surface-variant border border-divider rounded-input p-3 text-sm text-text-primary w-full focus:outline-none focus:border-primary"
+            />
+          </div>
+          <p className="text-xs text-text-tertiary">
+            Calls <span className="font-mono">POST /v1/admin/orders/bulk-status</span>.
+            Delivered orders cannot be reverted; any failures are reported in the result.
+          </p>
+        </div>
+      </ModalWrapper>
     </div>
   );
 }

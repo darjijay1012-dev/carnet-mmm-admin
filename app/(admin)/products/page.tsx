@@ -1,25 +1,34 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { ColumnDef } from "@tanstack/react-table";
-import { Plus, Upload, Edit, Trash2, AlertTriangle } from "lucide-react";
+import { Plus, Upload, Edit, Trash2, AlertTriangle, Copy, Loader2 } from "lucide-react";
+import toast from "react-hot-toast";
+
 import { SearchInput } from "@/components/shared/search-input";
 import { DataTable } from "@/components/shared/data-table";
+import { ConfirmDeleteModal } from "@/components/shared/confirm-delete-modal";
+import { useAdminCategories } from "@/lib/api/categories";
+import {
+  AdminProduct,
+  importProductsCsv,
+  useAdminProducts,
+  useDeleteProduct,
+  useDuplicateProduct,
+  useLowStockProducts,
+  useUpdateProduct,
+} from "@/lib/api/products";
 import { formatINR } from "@/lib/utils/currency";
-import { mockProducts } from "@/lib/mock/products";
-import { Product } from "@/lib/types/product";
 
-const CATEGORIES = ["All", "School Stationery", "Office Supplies", "Paper Products", "Art & Craft"];
-
-function StockBadge({ stock }: { stock: number }) {
+function StockBadge({ stock, threshold }: { stock: number; threshold: number }) {
   if (stock === 0)
     return (
       <span className="inline-flex items-center rounded-pill px-2.5 py-0.5 text-xs font-medium bg-error-surface text-error">
         Out of Stock
       </span>
     );
-  if (stock <= 9)
+  if (stock <= threshold)
     return (
       <span className="inline-flex items-center rounded-pill px-2.5 py-0.5 text-xs font-medium bg-warning-surface text-warning">
         Low · {stock}
@@ -32,30 +41,97 @@ function StockBadge({ stock }: { stock: number }) {
   );
 }
 
+function StatusToggle({ product }: { product: AdminProduct }) {
+  const update = useUpdateProduct(product.id);
+  const isActive = product.status === "Active";
+
+  const onToggle = async () => {
+    const next = isActive ? "Draft" : "Active";
+    try {
+      await update.mutateAsync({ status: next });
+      toast.success(`${product.name} → ${next}`);
+    } catch (err) {
+      toast.error((err as Error).message || "Failed to update");
+    }
+  };
+
+  return (
+    <button
+      onClick={onToggle}
+      disabled={update.isPending}
+      className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 ${
+        isActive ? "bg-accent" : "bg-surface-variant border border-divider"
+      } ${update.isPending ? "opacity-50" : ""}`}
+      title={isActive ? "Deactivate product" : "Activate product"}
+    >
+      <span
+        className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+          isActive ? "translate-x-4" : "translate-x-0.5"
+        }`}
+      />
+    </button>
+  );
+}
+
 export default function ProductsPage() {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [statusFilter, setStatusFilter] =
+    useState<"All" | "Active" | "Draft" | "Out of Stock">("All");
+  const [page, setPage] = useState(1);
+  const [importing, setImporting] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [toDelete, setToDelete] = useState<AdminProduct | null>(null);
 
-  const lowStockProducts = mockProducts.filter((p) => p.stock > 0 && p.stock <= p.lowStockThreshold);
+  const products = useAdminProducts({
+    search: search.trim() || undefined,
+    category: categoryFilter === "All" ? undefined : categoryFilter,
+    status: statusFilter === "All" ? undefined : statusFilter,
+    page,
+    limit: 20,
+  });
+  const lowStock = useLowStockProducts();
+  const categories = useAdminCategories();
+  const remove = useDeleteProduct();
+  const duplicate = useDuplicateProduct();
 
-  const filtered = useMemo(() => {
-    let list = mockProducts;
-    if (categoryFilter !== "All") list = list.filter((p) => p.category === categoryFilter);
-    if (statusFilter !== "All") list = list.filter((p) => p.status === statusFilter);
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.brand.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q)
-      );
+  const rows = products.data?.data ?? [];
+  const meta = products.data?.meta;
+
+  const handleImport = async (file: File) => {
+    setImporting(true);
+    try {
+      const result = await importProductsCsv(file);
+      toast.success(`Imported ${result.imported} · ${result.failed} failed`);
+      products.refetch();
+    } catch (err) {
+      toast.error((err as Error).message || "Import failed");
+    } finally {
+      setImporting(false);
     }
-    return list;
-  }, [search, categoryFilter, statusFilter]);
+  };
 
-  const columns: ColumnDef<Product>[] = [
+  const handleDuplicate = async (p: AdminProduct) => {
+    try {
+      const copy = await duplicate.mutateAsync(p.id);
+      toast.success(`Duplicated as ${copy.name}`);
+    } catch (err) {
+      toast.error((err as Error).message || "Duplicate failed");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await remove.mutateAsync(toDelete.id);
+      toast.success(`Deleted ${toDelete.name}`);
+      setToDelete(null);
+    } catch (err) {
+      toast.error((err as Error).message || "Delete failed");
+    }
+  };
+
+  const columns: ColumnDef<AdminProduct>[] = [
     {
       id: "product",
       header: "Product",
@@ -70,7 +146,7 @@ export default function ProductsPage() {
       accessorKey: "sku",
       header: "SKU",
       cell: ({ row }) => (
-        <span className="text-text-tertiary text-xs font-mono">{row.original.sku}</span>
+        <span className="text-text-tertiary text-xs font-mono">{row.original.sku ?? "—"}</span>
       ),
     },
     {
@@ -97,23 +173,18 @@ export default function ProductsPage() {
     {
       accessorKey: "stock",
       header: "Stock",
-      cell: ({ row }) => <StockBadge stock={row.original.stock} />,
+      cell: ({ row }) => (
+        <StockBadge stock={row.original.stock} threshold={row.original.lowStockThreshold} />
+      ),
     },
     {
       accessorKey: "status",
       header: "Status",
       cell: ({ row }) => (
-        <span
-          className={`inline-flex items-center rounded-pill px-2.5 py-0.5 text-xs font-medium ${
-            row.original.status === "Active"
-              ? "bg-success-surface text-success"
-              : row.original.status === "Draft"
-              ? "bg-surface-variant text-text-secondary"
-              : "bg-error-surface text-error"
-          }`}
-        >
-          {row.original.status}
-        </span>
+        <div className="flex items-center gap-2">
+          <StatusToggle product={row.original} />
+          <span className="text-xs text-text-secondary">{row.original.status}</span>
+        </div>
       ),
     },
     {
@@ -123,11 +194,23 @@ export default function ProductsPage() {
       cell: ({ row }) => (
         <div className="flex items-center gap-1">
           <Link href={`/products/${row.original.id}`} onClick={(e) => e.stopPropagation()}>
-            <button className="text-text-tertiary hover:text-primary transition-colors p-1.5 rounded">
+            <button className="text-text-tertiary hover:text-primary transition-colors p-1.5 rounded" title="Edit">
               <Edit className="w-4 h-4" />
             </button>
           </Link>
-          <button className="text-text-tertiary hover:text-error transition-colors p-1.5 rounded">
+          <button
+            onClick={() => handleDuplicate(row.original)}
+            disabled={duplicate.isPending}
+            className="text-text-tertiary hover:text-accent transition-colors p-1.5 rounded"
+            title="Duplicate (POST /v1/admin/products/:id/duplicate)"
+          >
+            <Copy className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setToDelete(row.original)}
+            className="text-text-tertiary hover:text-error transition-colors p-1.5 rounded"
+            title="Delete"
+          >
             <Trash2 className="w-4 h-4" />
           </button>
         </div>
@@ -137,15 +220,31 @@ export default function ProductsPage() {
 
   return (
     <div>
-      {/* Header row */}
-      <div className="flex items-center justify-between mb-4" style={{ marginTop: -8 }}>
-        <p className="text-text-secondary" style={{ fontSize: 12.5 }}>
-          Showing {filtered.length} of {mockProducts.length} products
+      <div className="flex items-center justify-between mb-4 -mt-2">
+        <p className="text-text-secondary text-[12.5px]">
+          {products.isLoading
+            ? "Loading…"
+            : `Showing ${rows.length} of ${meta?.total ?? rows.length} products`}
         </p>
         <div className="flex gap-2">
-          <button className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2">
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleImport(f);
+              e.target.value = "";
+            }}
+          />
+          <button
+            onClick={() => fileInput.current?.click()}
+            disabled={importing}
+            className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
+          >
             <Upload className="w-3.5 h-3.5" />
-            Import CSV
+            {importing ? "Importing…" : "Import CSV"}
           </button>
           <Link href="/products/new">
             <button className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 transition-colors flex items-center gap-2">
@@ -156,48 +255,49 @@ export default function ProductsPage() {
         </div>
       </div>
 
-      {/* Low stock banner */}
-      {lowStockProducts.length > 0 && (
-        <div
-          className="mb-4 flex items-center gap-3"
-          style={{
-            background: "#FFF8E6",
-            borderRadius: 10,
-            borderLeft: "4px solid #F59E0B",
-            padding: "12px 16px",
-          }}
-        >
+      {!lowStock.isLoading && (lowStock.data ?? []).length > 0 && (
+        <div className="mb-4 flex items-center gap-3 bg-warning-surface rounded-input border-l-4 border-warning px-4 py-3">
           <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0" />
           <p className="text-text-primary text-sm flex-1">
-            <strong>{lowStockProducts.length} products need restocking</strong> —{" "}
-            {lowStockProducts.map((p) => `${p.name} (${p.stock} left)`).join(", ")}
+            <strong>{(lowStock.data ?? []).length} products need restocking</strong> —{" "}
+            {(lowStock.data ?? []).slice(0, 3).map((p) => `${p.name} (${p.stock} left)`).join(", ")}
+            {(lowStock.data ?? []).length > 3 ? "…" : ""}
           </p>
-          <span className="text-accent-dark font-medium text-xs cursor-pointer flex-shrink-0">
+          <Link href="/inventory" className="text-accent-dark font-medium text-xs flex-shrink-0">
             View Low Stock →
-          </span>
+          </Link>
         </div>
       )}
 
-      {/* Filters in card */}
       <div className="bg-surface rounded-card shadow-card p-3 mb-4 flex items-center gap-3">
         <SearchInput
           placeholder="Search by name, brand, SKU…"
           value={search}
-          onChange={setSearch}
+          onChange={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
           width="flex-1"
         />
         <select
           value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
+          onChange={(e) => {
+            setCategoryFilter(e.target.value);
+            setPage(1);
+          }}
           className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary font-normal"
         >
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>{c === "All" ? "All Categories" : c}</option>
+          <option value="All">All Categories</option>
+          {(categories.data ?? []).map((c) => (
+            <option key={c.id} value={c.name}>{c.name}</option>
           ))}
         </select>
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as typeof statusFilter);
+            setPage(1);
+          }}
           className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary font-normal"
         >
           <option value="All">All Status</option>
@@ -207,15 +307,53 @@ export default function ProductsPage() {
         </select>
       </div>
 
-      {/* Table */}
       <div className="bg-surface rounded-card shadow-card overflow-hidden">
-        <DataTable
-          columns={columns}
-          data={filtered}
-          emptyTitle="No products found"
-          emptyDescription="Try adjusting your search or filters"
-        />
+        {products.isLoading && rows.length === 0 ? (
+          <div className="py-16 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" /> Loading products…
+          </div>
+        ) : (
+          <>
+            <DataTable
+              columns={columns}
+              data={rows}
+              emptyTitle="No products found"
+              emptyDescription="Try adjusting your search or filters"
+            />
+            {meta && (meta.totalPages ?? 1) > 1 && (
+              <div className="flex items-center justify-between px-4 py-3 border-t border-divider">
+                <span className="text-xs text-text-tertiary">
+                  Page {meta.page ?? 1} of {meta.totalPages ?? 1} · {meta.total ?? 0} total
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={(meta.page ?? 1) <= 1}
+                    className="px-3 py-1 text-xs rounded-input border border-divider disabled:opacity-40 hover:bg-surface-variant"
+                  >
+                    Prev
+                  </button>
+                  <button
+                    onClick={() => setPage((p) => p + 1)}
+                    disabled={(meta.page ?? 1) >= (meta.totalPages ?? 1)}
+                    className="px-3 py-1 text-xs rounded-input border border-divider disabled:opacity-40 hover:bg-surface-variant"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </div>
+
+      <ConfirmDeleteModal
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        onConfirm={handleDelete}
+        itemName={toDelete?.name ?? ""}
+        itemType="product"
+      />
     </div>
   );
 }

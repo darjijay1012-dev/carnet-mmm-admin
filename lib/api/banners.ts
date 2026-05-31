@@ -1,0 +1,76 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { del, get, patch, post } from "./client";
+
+export type BannerPlacement = "home_hero" | "home_grid" | "category" | "checkout";
+
+export interface AdminBanner {
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  imageUrl: string;
+  ctaText?: string | null;
+  ctaUrl?: string | null;
+  placement: BannerPlacement;
+  active: boolean;
+  sortOrder: number;
+  startsAt?: string | null;
+  expiresAt?: string | null;
+}
+
+export interface BannerDraft {
+  title: string;
+  subtitle?: string;
+  imageUrl: string;
+  ctaText?: string;
+  ctaUrl?: string;
+  placement: BannerPlacement;
+  active?: boolean;
+  startsAt?: string;
+  expiresAt?: string;
+}
+
+export function useAdminBanners() {
+  return useQuery({
+    queryKey: ["admin", "banners"],
+    queryFn: () => get<AdminBanner[]>("/admin/banners"),
+  });
+}
+
+export function useCreateBanner() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (draft: BannerDraft) =>
+      post<AdminBanner>("/admin/banners", draft),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "banners"] }),
+  });
+}
+
+/** Banner update uses PATCH per backend reality (guide said PUT — wrong). */
+export function useUpdateBanner(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patchBody: Partial<BannerDraft>) =>
+      patch<AdminBanner>(`/admin/banners/${id}`, patchBody),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "banners"] }),
+  });
+}
+
+export function useDeleteBanner() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      del<{ deleted: boolean }>(`/admin/banners/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "banners"] }),
+  });
+}
+
+/** Reorder uses PATCH per backend reality. */
+export function useReorderBanners() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderedIds: string[]) =>
+      patch<{ ok: boolean }>("/admin/banners/reorder", { ids: orderedIds }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "banners"] }),
+  });
+}

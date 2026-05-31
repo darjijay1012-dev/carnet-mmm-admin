@@ -29,7 +29,7 @@ const PAGE_TITLES: Record<string, string> = {
 
 const PAGE_SUBTITLES: Record<string, string> = {
   "/dashboard": "Sunday, 17 May 2026 — Here's what's happening today.",
-  "/analytics": "Performance overview for Huseni Stationery & Paper Mart",
+  "/analytics": "Performance overview for Carnet MMM",
   "/orders": "348 total orders · 7 pending action",
   "/delivery": "Live status of dispatched and in-transit orders",
   "/returns": "43 return requests · 12 pending review",

@@ -1,55 +1,154 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { useState } from "react";
-import { ChevronLeft, ImagePlus } from "lucide-react";
-import { mockProducts } from "@/lib/mock/products";
-import { mockCategories } from "@/lib/mock/categories";
+import { useEffect, useState } from "react";
+import { ChevronLeft, Loader2 } from "lucide-react";
+import toast from "react-hot-toast";
+
+import { useAdminCategories } from "@/lib/api/categories";
+import {
+  ProductDraft,
+  useAdminProduct,
+  useCreateProduct,
+  useUpdateProduct,
+} from "@/lib/api/products";
+import ProductImageUpload from "@/components/shared/product-image-upload";
+
+function Toggle({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+}) {
+  return (
+    <label className="flex items-center justify-between cursor-pointer py-2">
+      <span className="text-text-primary text-sm">{label}</span>
+      <div
+        onClick={onChange}
+        className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${
+          checked ? "bg-accent" : "bg-surface-variant border border-divider"
+        }`}
+      >
+        <div
+          className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+            checked ? "translate-x-5" : "translate-x-0.5"
+          }`}
+        />
+      </div>
+    </label>
+  );
+}
 
 export default function ProductFormPage() {
   const params = useParams();
-  const isNew = params.id === "new";
-  const existing = isNew ? null : mockProducts.find((p) => p.id === params.id);
+  const router = useRouter();
+  const id = params.id as string;
+  const isNew = id === "new";
 
-  const [name, setName] = useState(existing?.name ?? "");
-  const [brand, setBrand] = useState(existing?.brand ?? "");
-  const [sku, setSku] = useState(existing?.sku ?? "");
-  const [description, setDescription] = useState(existing?.description ?? "");
-  const [mrp, setMrp] = useState(existing?.mrp ?? 0);
-  const [salePrice, setSalePrice] = useState(existing?.salePrice ?? 0);
-  const [stock, setStock] = useState(existing?.stock ?? 0);
-  const [category, setCategory] = useState(existing?.category ?? "");
-  const [subcategory, setSubcategory] = useState(existing?.subcategory ?? "");
-  const [slug, setSlug] = useState(existing?.slug ?? "");
-  const [isActive, setIsActive] = useState(existing ? existing.status === "Active" : true);
-  const [isFeatured, setIsFeatured] = useState(existing?.featured ?? false);
-  const [isBestSeller, setIsBestSeller] = useState(existing?.bestSeller ?? false);
-  const [isNewArrival, setIsNewArrival] = useState(existing?.newArrival ?? false);
+  const existing = useAdminProduct(isNew ? null : id);
+  const categories = useAdminCategories();
+  const create = useCreateProduct();
+  const update = useUpdateProduct(isNew ? "" : id);
 
-  const selectedCategory = mockCategories.find((c) => c.name === category);
+  const [name, setName] = useState("");
+  const [brand, setBrand] = useState("");
+  const [sku, setSku] = useState("");
+  const [description, setDescription] = useState("");
+  const [mrp, setMrp] = useState(0);
+  const [salePrice, setSalePrice] = useState(0);
+  const [stock, setStock] = useState(0);
+  const [lowStockThreshold, setLowStockThreshold] = useState(5);
+  const [category, setCategory] = useState("");
+  const [subcategory, setSubcategory] = useState("");
+  const [slug, setSlug] = useState("");
+  const [isActive, setIsActive] = useState(true);
+  const [isFeatured, setIsFeatured] = useState(false);
+  const [isBestSeller, setIsBestSeller] = useState(false);
+  const [isNewArrival, setIsNewArrival] = useState(false);
+  const [images, setImages] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (existing.data) {
+      const p = existing.data;
+      setName(p.name);
+      setBrand(p.brand);
+      setSku(p.sku ?? "");
+      setDescription(p.description ?? "");
+      setMrp(p.mrp);
+      setSalePrice(p.salePrice);
+      setStock(p.stock);
+      setLowStockThreshold(p.lowStockThreshold);
+      setCategory(p.category);
+      setSubcategory(p.subcategory ?? "");
+      setSlug(p.slug);
+      setIsActive(p.status === "Active");
+      setIsFeatured(p.featured);
+      setIsBestSeller(p.bestSeller);
+      setIsNewArrival(p.newArrival);
+      setImages(p.images ?? (p.imageUrl ? [p.imageUrl] : []));
+    }
+  }, [existing.data]);
+
+  const selectedCategory = (categories.data ?? []).find((c) => c.name === category);
   const discountPct = mrp > 0 ? Math.round(((mrp - salePrice) / mrp) * 100) : 0;
 
-  const inputCls = "bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal";
+  const inputCls =
+    "bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal";
   const labelCls = "block text-text-secondary text-sm font-medium mb-2";
 
-  function Toggle({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
+  const onSubmit = async (publishStatus: "Active" | "Draft") => {
+    if (!name.trim() || !brand.trim() || !category || mrp <= 0 || salePrice <= 0) {
+      toast.error("Fill name, brand, category, MRP and sale price");
+      return;
+    }
+    const draft: ProductDraft = {
+      name: name.trim(),
+      brand: brand.trim(),
+      sku: sku.trim() || undefined,
+      slug: slug.trim() || undefined,
+      category,
+      subcategory: subcategory || undefined,
+      description: description.trim() || undefined,
+      mrp,
+      salePrice,
+      stock,
+      lowStockThreshold,
+      status: publishStatus === "Active" && isActive ? "Active" : "Draft",
+      featured: isFeatured,
+      bestSeller: isBestSeller,
+      newArrival: isNewArrival,
+      images,
+      imageUrl: images[0],
+    };
+    try {
+      if (isNew) {
+        const created = await create.mutateAsync(draft);
+        toast.success("Product created");
+        router.push(`/products/${created.id}`);
+      } else {
+        await update.mutateAsync(draft);
+        toast.success("Product saved");
+      }
+    } catch (err) {
+      toast.error((err as Error).message || "Save failed");
+    }
+  };
+
+  if (!isNew && existing.isLoading) {
     return (
-      <label className="flex items-center justify-between cursor-pointer py-2">
-        <span className="text-text-primary text-sm">{label}</span>
-        <div
-          onClick={onChange}
-          className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${checked ? "bg-accent" : "bg-surface-variant border border-divider"}`}
-        >
-          <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${checked ? "translate-x-5" : "translate-x-0.5"}`} />
-        </div>
-      </label>
+      <div className="flex flex-col items-center justify-center h-64">
+        <Loader2 className="w-6 h-6 text-text-tertiary animate-spin" />
+        <p className="text-text-tertiary text-sm mt-3">Loading product…</p>
+      </div>
     );
   }
 
   return (
     <div>
-      {/* Header */}
       <div className="flex items-center gap-3 mb-6">
         <Link href="/products">
           <button className="text-text-tertiary hover:text-text-primary transition-colors p-1 rounded-lg border border-divider">
@@ -63,16 +162,13 @@ export default function ProductFormPage() {
             <span className="text-text-primary font-medium">{isNew ? "Add New Product" : "Edit Product"}</span>
           </div>
           <h1 className="text-text-primary font-semibold text-xl mt-0.5">
-            {isNew ? "Add New Product" : `Edit: ${existing?.name}`}
+            {isNew ? "Add New Product" : `Edit: ${existing.data?.name ?? name}`}
           </h1>
         </div>
       </div>
 
-      {/* Form Body */}
       <div className="grid grid-cols-5 gap-5 pb-24">
-        {/* LEFT — 3/5 */}
         <div className="col-span-3 space-y-4">
-          {/* Basic Info */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-4">Basic Info</h3>
             <div className="space-y-4">
@@ -103,10 +199,9 @@ export default function ProductFormPage() {
             </div>
           </div>
 
-          {/* Pricing */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-4">Pricing & Stock</h3>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-4 gap-4">
               <div>
                 <label className={labelCls}>MRP (₹) <span className="text-error">*</span></label>
                 <input className={inputCls} type="number" placeholder="0" value={mrp || ""} onChange={(e) => setMrp(Number(e.target.value))} />
@@ -116,8 +211,12 @@ export default function ProductFormPage() {
                 <input className={inputCls} type="number" placeholder="0" value={salePrice || ""} onChange={(e) => setSalePrice(Number(e.target.value))} />
               </div>
               <div>
-                <label className={labelCls}>Stock Qty <span className="text-error">*</span></label>
+                <label className={labelCls}>Stock Qty</label>
                 <input className={inputCls} type="number" placeholder="0" value={stock || ""} onChange={(e) => setStock(Number(e.target.value))} />
+              </div>
+              <div>
+                <label className={labelCls}>Low Threshold</label>
+                <input className={inputCls} type="number" placeholder="5" value={lowStockThreshold || ""} onChange={(e) => setLowStockThreshold(Number(e.target.value))} />
               </div>
             </div>
             {discountPct > 0 && (
@@ -129,35 +228,18 @@ export default function ProductFormPage() {
               </div>
             )}
           </div>
-
-          {/* Variants */}
-          <div className="bg-surface rounded-card shadow-card p-5">
-            <h3 className="text-text-primary font-semibold text-base mb-3">Variants</h3>
-            <p className="text-text-tertiary text-sm">No variants added yet. Use variants for different sizes, packs, or colours.</p>
-            <button className="mt-3 border border-dashed border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:border-primary hover:text-primary transition-colors w-full">
-              + Add Variant
-            </button>
-          </div>
         </div>
 
-        {/* RIGHT — 2/5 */}
         <div className="col-span-2 space-y-4">
-          {/* Image Upload */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-3">Product Images</h3>
-            <div className="border-2 border-dashed border-divider rounded-card p-8 flex flex-col items-center justify-center hover:border-primary transition-colors cursor-pointer">
-              <ImagePlus className="w-8 h-8 text-text-tertiary mb-2" />
-              <p className="text-text-secondary text-sm font-medium">Drop images here or click to upload</p>
-              <p className="text-text-tertiary text-xs mt-1">PNG, JPG up to 5MB each</p>
-            </div>
-            {existing?.imageUrl && (
-              <div className="mt-3 bg-surface-variant rounded-card h-24 flex items-center justify-center text-text-tertiary text-sm">
-                Existing image: {existing.imageUrl}
-              </div>
-            )}
+            <ProductImageUpload
+              images={images}
+              onChange={setImages}
+              productId={isNew ? "new" : id}
+            />
           </div>
 
-          {/* Category */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-4">Category</h3>
             <div className="space-y-3">
@@ -165,11 +247,14 @@ export default function ProductFormPage() {
                 <label className={labelCls}>Category</label>
                 <select
                   value={category}
-                  onChange={(e) => { setCategory(e.target.value); setSubcategory(""); }}
+                  onChange={(e) => {
+                    setCategory(e.target.value);
+                    setSubcategory("");
+                  }}
                   className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
                 >
                   <option value="">Select category</option>
-                  {mockCategories.map((c) => (
+                  {(categories.data ?? []).map((c) => (
                     <option key={c.id} value={c.name}>{c.name}</option>
                   ))}
                 </select>
@@ -192,7 +277,6 @@ export default function ProductFormPage() {
             </div>
           </div>
 
-          {/* Status Toggles */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-2">Status</h3>
             <div className="divide-y divide-divider">
@@ -203,7 +287,6 @@ export default function ProductFormPage() {
             </div>
           </div>
 
-          {/* SEO */}
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-4">SEO</h3>
             <div>
@@ -222,18 +305,25 @@ export default function ProductFormPage() {
         </div>
       </div>
 
-      {/* Sticky Footer */}
       <div className="fixed bottom-0 left-[240px] right-0 bg-surface border-t border-divider p-4 flex items-center justify-end gap-3 z-40">
         <Link href="/products">
           <button className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-5 hover:bg-surface-variant transition-colors">
             Cancel
           </button>
         </Link>
-        <button className="border border-primary text-primary font-medium text-sm rounded-button h-11 px-5 hover:bg-primary-surface transition-colors">
+        <button
+          onClick={() => onSubmit("Draft")}
+          disabled={create.isPending || update.isPending}
+          className="border border-primary text-primary font-medium text-sm rounded-button h-11 px-5 hover:bg-primary-surface transition-colors disabled:opacity-50"
+        >
           Save Draft
         </button>
-        <button className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-6 transition-colors">
-          Publish Product
+        <button
+          onClick={() => onSubmit("Active")}
+          disabled={create.isPending || update.isPending}
+          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-6 transition-colors disabled:opacity-60"
+        >
+          {create.isPending || update.isPending ? "Saving…" : isNew ? "Publish Product" : "Save Product"}
         </button>
       </div>
     </div>
