@@ -8,7 +8,9 @@
  *
  * Override with NEXT_PUBLIC_API_BASE_URL / NEXT_PUBLIC_API_PREFIX env vars.
  */
-const host = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
+const host =
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  "https://carnet-mmm-backend-production.up.railway.app";
 const prefix = process.env.NEXT_PUBLIC_API_PREFIX ?? "/v1";
 
 export const API_HOST = host.replace(/\/$/, "");

@@ -77,3 +77,12 @@ i {
 ::-webkit-scrollbar-thumb:hover {
   background: #4F5369;
 }
+
+/* Hide scrollbar while keeping scroll functionality (used by the sidebar nav). */
+.no-scrollbar {
+  -ms-overflow-style: none; /* IE / legacy Edge */
+  scrollbar-width: none; /* Firefox */
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none; /* Chrome / Safari / Edge */
+}

@@ -12,7 +12,10 @@ import {
   AdminReturnRow,
   ReturnStatus,
   useAdminReturns,
-  useUpdateReturnStatus,
+  useApproveReturn,
+  useCompleteReturn,
+  useRefundReturn,
+  useRejectReturn,
 } from "@/lib/api/returns";
 import { formatDate } from "@/lib/utils/date";
 import { formatINR } from "@/lib/utils/currency";
@@ -36,30 +39,82 @@ function statusChipLabel(s: ReturnStatus) {
   }[s];
 }
 
+/** Asks for a refund amount, defaulting to the row's expected amount. */
+function askAmount(row: AdminReturnRow): number | null {
+  const fallback = row.refundAmount != null ? String(row.refundAmount) : "";
+  const raw = window.prompt("Refund amount (₹)", fallback);
+  if (raw == null) return null; // cancelled
+  const amount = Number(raw);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    toast.error("Enter a valid amount greater than 0");
+    return null;
+  }
+  return amount;
+}
+
 function ActionButtons({ row }: { row: AdminReturnRow }) {
-  const update = useUpdateReturnStatus(row.id);
-  const run = async (status: ReturnStatus, label: string) => {
+  const approve = useApproveReturn(row.id);
+  const reject = useRejectReturn(row.id);
+  const refund = useRefundReturn(row.id);
+  const complete = useCompleteReturn(row.id);
+  const busy =
+    approve.isPending ||
+    reject.isPending ||
+    refund.isPending ||
+    complete.isPending;
+
+  const wrap = async (label: string, fn: () => Promise<unknown>) => {
     try {
-      await update.mutateAsync({ status });
+      await fn();
       toast.success(`Return ${label}`);
     } catch (err) {
       toast.error((err as Error).message || "Failed");
     }
   };
-  if (row.status === "refunded") return null;
+
+  const onApprove = () => {
+    const refundAmount = askAmount(row);
+    if (refundAmount == null) return;
+    wrap("approved", () => approve.mutateAsync({ refundAmount }));
+  };
+  const onReject = () => {
+    const reason = window.prompt("Reason for rejecting this return?");
+    if (reason == null || !reason.trim()) return;
+    wrap("rejected", () => reject.mutateAsync({ reason: reason.trim() }));
+  };
+  const onRefund = () => {
+    const amount = askAmount(row);
+    if (amount == null) return;
+    wrap("refund initiated", () => refund.mutateAsync({ amount }));
+  };
+  const onComplete = () => wrap("completed", () => complete.mutateAsync());
+
+  // Normalize so we tolerate either the backend's display labels
+  // ("Pending", "Refund Initiated") or the lowercase codes.
+  const s = row.status.toLowerCase();
+  const isPending = s === "requested" || s === "pending";
+  const isApproved = s === "approved";
+  const isRefunding =
+    s === "picked_up" || s === "refunded" || s === "refund initiated";
+
+  if (busy) {
+    return <Loader2 className="w-4 h-4 animate-spin text-text-tertiary" />;
+  }
+  if (!isPending && !isApproved && !isRefunding) return null;
+
   return (
     <div className="flex items-center gap-1">
-      {row.status === "requested" && (
+      {isPending && (
         <>
           <button
-            onClick={() => run("approved", "approved")}
+            onClick={onApprove}
             className="p-1.5 rounded text-success hover:bg-success-surface"
             title="Approve"
           >
             <CheckCircle className="w-4 h-4" />
           </button>
           <button
-            onClick={() => run("rejected", "rejected")}
+            onClick={onReject}
             className="p-1.5 rounded text-error hover:bg-error-surface"
             title="Reject"
           >
@@ -67,20 +122,20 @@ function ActionButtons({ row }: { row: AdminReturnRow }) {
           </button>
         </>
       )}
-      {row.status === "approved" && (
+      {isApproved && (
         <button
-          onClick={() => run("picked_up", "picked up")}
+          onClick={onRefund}
           className="p-1.5 rounded text-primary hover:bg-primary-surface"
-          title="Mark picked up"
+          title="Process refund"
         >
           <RefreshCw className="w-4 h-4" />
         </button>
       )}
-      {row.status === "picked_up" && (
+      {isRefunding && (
         <button
-          onClick={() => run("refunded", "refunded")}
+          onClick={onComplete}
           className="p-1.5 rounded text-success hover:bg-success-surface"
-          title="Mark refunded"
+          title="Mark completed"
         >
           <CheckCircle className="w-4 h-4" />
         </button>

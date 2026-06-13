@@ -55,9 +55,11 @@ export default function AnalyticsPage() {
   const categoryBarData =
     categoryShare.data?.map((c) => ({ name: c.category, revenue: c.revenue })) ?? [];
 
-  const totalNew = acquisition.data?.reduce((s, d) => s + d.newCustomers, 0) ?? 0;
+  // Fields can be absent (backend `customerAcquisition` omits returningCustomers);
+  // coalesce so a missing field doesn't turn the whole sum into NaN.
+  const totalNew = acquisition.data?.reduce((s, d) => s + (d.newCustomers ?? 0), 0) ?? 0;
   const totalReturning =
-    acquisition.data?.reduce((s, d) => s + d.returningCustomers, 0) ?? 0;
+    acquisition.data?.reduce((s, d) => s + (d.returningCustomers ?? 0), 0) ?? 0;
   const totalCustomers = totalNew + totalReturning;
   const newPct = totalCustomers ? Math.round((totalNew / totalCustomers) * 100) : 0;
   const returningPct = totalCustomers ? Math.round((totalReturning / totalCustomers) * 100) : 0;
@@ -155,7 +157,9 @@ export default function AnalyticsPage() {
             trend: kpis.data?.customersDelta,
           },
         ].map(({ label, value, trend }) => {
-          const up = (trend ?? 0) >= 0;
+          // Deltas can be NaN/Infinity when the previous period is zero.
+          const safeTrend = Number.isFinite(trend) ? (trend as number) : 0;
+          const up = safeTrend >= 0;
           return (
             <div key={label} className="bg-surface rounded-card shadow-card p-[18px]">
               <p className="text-xs text-text-secondary">{label}</p>
@@ -165,7 +169,7 @@ export default function AnalyticsPage() {
                   up ? "bg-success-surface text-success" : "bg-error-surface text-error"
                 }`}
               >
-                {up ? "↑" : "↓"} {Math.abs(trend ?? 0).toFixed(1)}%
+                {up ? "↑" : "↓"} {Math.abs(safeTrend).toFixed(1)}%
                 <span className="font-normal">vs prev. period</span>
               </div>
             </div>
@@ -291,7 +295,7 @@ export default function AnalyticsPage() {
                 {kpis.data && (
                   <div className="flex justify-between text-sm mt-1">
                     <span className="text-text-secondary">Conversion Rate</span>
-                    <span className="text-text-primary font-semibold">{kpis.data.conversionRate?.toFixed(2) ?? "0"}%</span>
+                    <span className="text-text-primary font-semibold">{Number.isFinite(kpis.data.conversionRate) ? kpis.data.conversionRate.toFixed(2) : "0"}%</span>
                   </div>
                 )}
               </div>

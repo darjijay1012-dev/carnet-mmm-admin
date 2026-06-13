@@ -228,11 +228,14 @@ export default function OrderDetailPage() {
                       <p className="text-text-primary text-sm font-medium">{event.action}</p>
                       <div className="flex items-center gap-2 mt-0.5">
                         <span className="text-text-tertiary text-xs">
-                          {formatDate(event.timestamp)} ·{" "}
-                          {new Date(event.timestamp).toLocaleTimeString("en-IN", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
+                          {event.timestamp
+                            ? `${formatDate(event.timestamp)} · ${new Date(
+                                event.timestamp,
+                              ).toLocaleTimeString("en-IN", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}`
+                            : "Pending"}
                         </span>
                         {event.by && (
                           <>

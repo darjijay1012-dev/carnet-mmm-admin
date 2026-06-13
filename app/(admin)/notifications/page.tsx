@@ -80,6 +80,7 @@ export default function NotificationsPage() {
   const send = useSendNotification();
   const schedule = useScheduleNotification();
   const history = useNotificationHistory({ page: 1, limit: 50 });
+  const historyRows = history.data?.data ?? [];
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -324,11 +325,11 @@ export default function NotificationsPage() {
       ) : (
         <div className="bg-surface rounded-card shadow-card p-5">
           <h3 className="text-text-primary font-semibold text-base mb-4">History</h3>
-          {history.isLoading && (history.data?.data ?? []).length === 0 ? (
+          {history.isLoading && historyRows.length === 0 ? (
             <div className="py-12 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" /> Loading history…
             </div>
-          ) : (history.data?.data ?? []).length === 0 ? (
+          ) : historyRows.length === 0 ? (
             <EmptyState
               icon={Send}
               title="No notifications sent yet"
@@ -336,7 +337,7 @@ export default function NotificationsPage() {
             />
           ) : (
             <div className="space-y-3">
-              {(history.data?.data ?? []).map((n) => (
+              {historyRows.map((n) => (
                 <div
                   key={n.id}
                   className="border border-divider rounded-card p-4 hover:bg-surface-variant/30 transition-colors"

@@ -32,7 +32,7 @@ export function CategoryDonutChart({ data, total }: CategoryDonutChartProps) {
   return (
     <div className="flex flex-col items-center">
       <div className="relative" style={{ width: 180, height: 180 }}>
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 180, height: 180 }}>
           <PieChart>
             <Pie
               data={data}
@@ -58,7 +58,7 @@ export function CategoryDonutChart({ data, total }: CategoryDonutChartProps) {
       </div>
       <div className="mt-4 w-full space-y-1.5">
         {data.map((d) => {
-          const pct = Math.round((d.value / total) * 100);
+          const pct = total > 0 ? Math.round((d.value / total) * 100) : 0;
           return (
             <div key={d.name} className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2">

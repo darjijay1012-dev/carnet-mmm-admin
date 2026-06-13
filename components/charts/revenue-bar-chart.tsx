@@ -21,10 +21,10 @@ const CustomTooltip = ({ active, payload, label }: { active?: boolean; payload?:
 };
 
 export function RevenueBarChart({ data }: { data: BarData[] }) {
-  const max = Math.max(...data.map((d) => d.revenue));
+  const max = Math.max(1, ...data.map((d) => d.revenue));
   return (
     <div style={{ width: "100%", height: 220 }}>
-    <ResponsiveContainer width="100%" height="100%">
+    <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 500, height: 220 }}>
       <BarChart data={data} layout="vertical" margin={{ top: 0, right: 40, left: 0, bottom: 0 }}>
         <XAxis type="number" hide />
         <YAxis type="category" dataKey="name" tick={{ fontSize: 12, fill: "#4F5369" }} axisLine={false} tickLine={false} width={130} />

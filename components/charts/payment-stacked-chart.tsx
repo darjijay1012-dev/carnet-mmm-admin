@@ -12,7 +12,7 @@ interface StackedData {
 export function PaymentStackedChart({ data }: { data: StackedData[] }) {
   return (
     <div style={{ width: "100%", height: 220 }}>
-    <ResponsiveContainer width="100%" height="100%">
+    <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 500, height: 220 }}>
       <BarChart data={data} margin={{ top: 5, right: 5, left: -10, bottom: 0 }}>
         <CartesianGrid strokeDasharray="4 4" stroke="#E8E9ED" vertical={false} />
         <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#9298A8" }} axisLine={false} tickLine={false} />

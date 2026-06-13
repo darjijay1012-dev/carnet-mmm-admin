@@ -67,7 +67,7 @@ export function RevenueLineChart({ data, period = "7D", onPeriodChange, showComp
         </div>
       )}
       <div style={{ width: "100%", height }}>
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 600, height }}>
         {hasComparison ? (
           <ComposedChart data={data} margin={{ top: 5, right: 5, left: -10, bottom: 0 }}>
             <CartesianGrid strokeDasharray="4 4" stroke="#E8E9ED" vertical={false} />
