@@ -183,10 +183,11 @@ export default function ProductsPage() {
     {
       accessorKey: "status",
       header: "Status",
+      size: 130,
       cell: ({ row }) => (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-[110px]">
           <StatusToggle product={row.original} />
-          <span className="text-xs text-text-secondary">{row.original.status}</span>
+          <span className="text-xs text-text-secondary whitespace-nowrap">{row.original.status}</span>
         </div>
       ),
     },
