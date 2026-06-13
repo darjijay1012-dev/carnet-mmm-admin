@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ShoppingBag, IndianRupee, Truck, AlertTriangle, Eye,
   Plus, Tag, Bell, Ticket, BarChart3, Package,
@@ -34,6 +35,7 @@ const PERIODS: { key: "7D" | "30D" | "90D"; range: AnalyticsRange }[] = [
 ];
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [period, setPeriod] = useState<"7D" | "30D" | "90D">("7D");
   const range = PERIODS.find((p) => p.key === period)!.range;
 
@@ -94,6 +96,7 @@ export default function DashboardPage() {
           trendType="link"
           icon={AlertTriangle}
           iconColor="#E63946"
+          onClick={() => router.push(`/inventory?status=${encodeURIComponent("Low Stock")}`)}
         />
       </div>
 

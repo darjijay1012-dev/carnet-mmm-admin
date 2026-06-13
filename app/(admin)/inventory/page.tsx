@@ -58,9 +58,17 @@ function StockEditor({ row }: { row: InventoryRow }) {
   );
 }
 
+const STATUS_VALUES = ["All", "In Stock", "Low Stock", "Out of Stock"] as const;
+
 export default function InventoryPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"All" | "In Stock" | "Low Stock" | "Out of Stock">("All");
+
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("status");
+    const match = STATUS_VALUES.find((v) => v === fromUrl);
+    if (match) setStatus(match);
+  }, []);
   const [page, setPage] = useState(1);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);

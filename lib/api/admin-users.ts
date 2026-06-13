@@ -2,15 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { del, get, patch, post } from "./client";
 
+export type AdminRole = "Super Admin" | "Admin" | "Delivery Agent";
+
 export interface AdminUserRow {
   id: string;
   name: string;
   email: string;
   phone?: string | null;
-  role: "super_admin" | "admin" | "manager" | "staff" | string;
+  role: AdminRole;
   permissions: string[];
   active: boolean;
-  lastLoginAt?: string | null;
+  lastActive?: string | null;
   createdAt?: string | null;
   avatarUrl?: string | null;
 }

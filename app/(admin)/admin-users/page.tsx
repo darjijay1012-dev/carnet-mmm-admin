@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Pencil, UserX, UserCheck, Plus, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { ModalWrapper } from "@/components/shared/modal-wrapper";
 import { EmptyState } from "@/components/shared/empty-state";
+import { useAdminMe } from "@/lib/api/auth";
 import {
+  AdminRole,
   AdminUserDraft,
   AdminUserRow,
   useAdminUsers,
@@ -16,23 +19,21 @@ import {
 } from "@/lib/api/admin-users";
 import { formatDate } from "@/lib/utils/date";
 
-const ROLE_LABELS: Record<string, string> = {
-  super_admin: "Super Admin",
-  admin: "Admin",
-  manager: "Manager",
-  staff: "Staff",
+const ROLE_LABELS: Record<AdminRole, string> = {
+  "Super Admin": "Super Admin",
+  Admin: "Admin",
+  "Delivery Agent": "Delivery Agent",
 };
 
-const ROLE_STYLE: Record<string, { bg: string; text: string }> = {
-  super_admin: { bg: "#1C2951", text: "#FFFFFF" },
-  admin: { bg: "#EBF0FF", text: "#1C2951" },
-  manager: { bg: "#FFF3D6", text: "#E8A020" },
-  staff: { bg: "#EEEDF0", text: "#4F5369" },
+const ROLE_STYLE: Record<AdminRole, { bg: string; text: string }> = {
+  "Super Admin": { bg: "#1C2951", text: "#FFFFFF" },
+  Admin: { bg: "#EBF0FF", text: "#1C2951" },
+  "Delivery Agent": { bg: "#FFF3D6", text: "#E8A020" },
 };
 
 function ToggleButton({ user }: { user: AdminUserRow }) {
   const toggle = useToggleAdminUser();
-  const disabled = user.role === "super_admin";
+  const disabled = user.role === "Super Admin";
   const onClick = async () => {
     try {
       await toggle.mutateAsync({ id: user.id, active: !user.active });
@@ -71,7 +72,7 @@ function AdminUserModal({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
-  const [role, setRole] = useState<AdminUserRow["role"]>("admin");
+  const [role, setRole] = useState<AdminRole>("Admin");
   const [active, setActive] = useState(true);
 
   const create = useCreateAdminUser();
@@ -83,7 +84,7 @@ function AdminUserModal({
       setEmail(editing?.email ?? "");
       setPassword("");
       setPhone(editing?.phone ?? "");
-      setRole(editing?.role ?? "admin");
+      setRole(editing?.role ?? "Admin");
       setActive(editing?.active ?? true);
     }
   }, [open, editing]);
@@ -176,9 +177,9 @@ function AdminUserModal({
           <label className="block text-xs font-medium text-text-secondary mb-1.5">Role</label>
           <select
             value={role}
-            onChange={(e) => setRole(e.target.value as AdminUserRow["role"])}
+            onChange={(e) => setRole(e.target.value as AdminRole)}
             className={inputCls}
-            disabled={editing?.role === "super_admin"}
+            disabled={editing?.role === "Super Admin"}
           >
             {Object.entries(ROLE_LABELS).map(([v, l]) => (
               <option key={v} value={v}>
@@ -216,11 +217,28 @@ function initials(name: string) {
 }
 
 export default function AdminUsersPage() {
+  const router = useRouter();
   const users = useAdminUsers();
+  const me = useAdminMe();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminUserRow | null>(null);
 
   const list = users.data ?? [];
+
+  useEffect(() => {
+    if (me.data && me.data.role !== "Super Admin") {
+      toast.error("Only Super Admin can access Admin Users");
+      router.replace("/dashboard");
+    }
+  }, [me.data, router]);
+
+  if (me.isLoading || (me.data && me.data.role !== "Super Admin")) {
+    return (
+      <div className="py-16 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
+        <Loader2 className="w-4 h-4 animate-spin" /> Loading…
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -263,7 +281,7 @@ export default function AdminUsersPage() {
             </thead>
             <tbody>
               {list.map((user) => {
-                const style = ROLE_STYLE[user.role] ?? ROLE_STYLE.staff;
+                const style = ROLE_STYLE[user.role] ?? ROLE_STYLE.Admin;
                 return (
                   <tr
                     key={user.id}
@@ -276,7 +294,7 @@ export default function AdminUsersPage() {
                         </div>
                         <div>
                           <p className="text-text-primary font-medium text-sm">{user.name}</p>
-                          {user.role === "super_admin" && (
+                          {user.role === "Super Admin" && (
                             <p className="text-text-tertiary text-xs">Owner</p>
                           )}
                         </div>
@@ -292,7 +310,7 @@ export default function AdminUsersPage() {
                       </span>
                     </td>
                     <td className="px-4 text-sm text-text-secondary">
-                      {user.lastLoginAt ? formatDate(user.lastLoginAt) : "—"}
+                      {user.lastActive ? formatDate(user.lastActive) : "—"}
                     </td>
                     <td className="px-4">
                       <span

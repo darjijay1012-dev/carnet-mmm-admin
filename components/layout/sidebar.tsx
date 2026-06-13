@@ -12,7 +12,7 @@ import toast from "react-hot-toast";
 
 import { useAdminOrderCounts } from "@/lib/api/orders";
 import { useInboxUnreadCount } from "@/lib/api/inbox";
-import { useLogoutAdmin } from "@/lib/api/auth";
+import { useAdminMe, useLogoutAdmin } from "@/lib/api/auth";
 import { cn } from "@/lib/utils/cn";
 
 interface NavItem {
@@ -23,7 +23,11 @@ interface NavItem {
   exact?: boolean;
 }
 
-function buildNavSections(pendingOrders: number, unreadInbox: number): {
+function buildNavSections(
+  pendingOrders: number,
+  unreadInbox: number,
+  isSuperAdmin: boolean,
+): {
   label: string;
   items: NavItem[];
 }[] {
@@ -80,7 +84,9 @@ function buildNavSections(pendingOrders: number, unreadInbox: number): {
       items: [
         { href: "/zones", label: "Delivery Zones", icon: MapPin, exact: true },
         { href: "/settings", label: "Store Settings", icon: Settings, exact: true },
-        { href: "/admin-users", label: "Admin Users", icon: Shield, exact: true },
+        ...(isSuperAdmin
+          ? [{ href: "/admin-users", label: "Admin Users", icon: Shield, exact: true }]
+          : []),
       ],
     },
   ];
@@ -121,9 +127,11 @@ export function Sidebar() {
   const router = useRouter();
   const { data: counts } = useAdminOrderCounts();
   const { data: unread } = useInboxUnreadCount();
+  const { data: me } = useAdminMe();
   const logout = useLogoutAdmin();
   const pendingOrders = (counts?.Placed ?? 0) + (counts?.Confirmed ?? 0);
-  const sections = buildNavSections(pendingOrders, unread?.count ?? 0);
+  const isSuperAdmin = me?.role === "Super Admin";
+  const sections = buildNavSections(pendingOrders, unread?.count ?? 0, isSuperAdmin);
 
   const onLogout = async () => {
     try {
@@ -165,11 +173,11 @@ export function Sidebar() {
       <div className="px-4 py-4 flex-shrink-0 border-t border-white/10">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 bg-primary-light">
-            <span className="text-white font-semibold text-xs">MV</span>
+            <span className="text-white font-semibold text-xs">{me?.initials ?? "—"}</span>
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-white font-semibold text-[13px] truncate leading-snug">Murtuza Valikarimwala</p>
-            <p className="text-[11px] text-accent">Super Admin</p>
+            <p className="text-white font-semibold text-[13px] truncate leading-snug">{me?.name ?? "—"}</p>
+            <p className="text-[11px] text-accent">{me?.role ?? ""}</p>
           </div>
           <button
             onClick={onLogout}

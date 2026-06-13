@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { clearAdminSession, refreshCookie, tokenCookie } from "./cookies";
 import { get, post } from "./client";
@@ -9,6 +9,7 @@ export interface AdminUser {
   name: string;
   role: string;
   permissions: string[];
+  initials?: string;
   avatarUrl?: string | null;
   active?: boolean;
 }
@@ -62,5 +63,13 @@ export function useLoginAdmin() {
 export function useLogoutAdmin() {
   return useMutation({
     mutationFn: logoutAdmin,
+  });
+}
+
+export function useAdminMe() {
+  return useQuery({
+    queryKey: ["admin", "me"],
+    queryFn: fetchAdminMe,
+    staleTime: 5 * 60 * 1000,
   });
 }
