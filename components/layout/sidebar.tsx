@@ -137,7 +137,7 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="w-[240px] flex-shrink-0 flex flex-col h-full overflow-hidden bg-primary" style={{ boxShadow: "2px 0 8px rgb(0 0 0 / 0.08)" }}>
+    <aside className="w-[240px] flex-shrink-0 flex flex-col h-full overflow-hidden no-scrollbar bg-primary" style={{ boxShadow: "2px 0 8px rgb(0 0 0 / 0.08)" }}>
       <div className="px-4 py-5 flex-shrink-0 border-b border-white/10">
         {/* Wordmark only (no icon): "Carnet" white SemiBold + "MMM" gold Regular */}
         <span className="font-sans leading-none">
