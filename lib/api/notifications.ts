@@ -156,3 +156,60 @@ export function useCancelScheduledNotification() {
       qc.invalidateQueries({ queryKey: ["admin", "notifications", "history"] }),
   });
 }
+
+/* ----------------------------------------------------------------- *
+ * In-app admin alert feed (top-bar bell). Distinct from the customer  *
+ * push history above. Backed by the backend scheduler / cron jobs.    *
+ * ----------------------------------------------------------------- */
+
+export type AdminFeedType = "order" | "low_stock" | "return" | "payment" | "push" | "system";
+
+export interface AdminFeedItem {
+  id: string;
+  type: AdminFeedType;
+  title: string;
+  message: string;
+  link?: string | null;
+  severity: "info" | "success" | "warning" | "error";
+  read: boolean;
+  createdAt: string;
+}
+
+export function useNotificationFeed(args: { limit?: number; unread?: boolean } = {}) {
+  const params: Record<string, string> = {};
+  if (args.limit) params.limit = String(args.limit);
+  if (args.unread) params.unread = "true";
+  return useQuery({
+    queryKey: ["admin", "notifications", "feed", args],
+    queryFn: () =>
+      getPaged<AdminFeedItem[]>("/admin/notifications/feed", { params }),
+    refetchInterval: 30_000,
+  });
+}
+
+export function useNotificationFeedUnreadCount() {
+  return useQuery({
+    queryKey: ["admin", "notifications", "feed", "unread-count"],
+    queryFn: () => get<{ count: number }>("/admin/notifications/feed/unread-count"),
+    refetchInterval: 30_000,
+  });
+}
+
+export function useMarkFeedRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      post<AdminFeedItem>(`/admin/notifications/feed/${id}/read`),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: ["admin", "notifications", "feed"] }),
+  });
+}
+
+export function useMarkAllFeedRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => post<{ updated: number }>("/admin/notifications/feed/read-all"),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: ["admin", "notifications", "feed"] }),
+  });
+}

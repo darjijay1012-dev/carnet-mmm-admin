@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { ColumnDef } from "@tanstack/react-table";
-import { Plus, Upload, Edit, Trash2, AlertTriangle, Copy, Loader2 } from "lucide-react";
+import { Plus, Upload, Download, Edit, Trash2, AlertTriangle, Copy, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { SearchInput } from "@/components/shared/search-input";
@@ -105,13 +105,69 @@ export default function ProductsPage() {
     setImporting(true);
     try {
       const result = await importProductsCsv(file);
-      toast.success(`Imported ${result.imported} · ${result.failed} failed`);
+      if (result.imported > 0) {
+        toast.success(
+          `Imported ${result.imported} product${result.imported === 1 ? "" : "s"}` +
+            (result.failed ? ` · ${result.failed} skipped` : ""),
+        );
+      } else {
+        toast.error(
+          result.failed
+            ? `No products imported · ${result.failed} rows had errors`
+            : "Nothing to import — the file had no data rows",
+        );
+      }
+      // Surface the first couple of row errors so the admin can fix the file.
+      if (result.errors?.length) {
+        const preview = result.errors
+          .slice(0, 2)
+          .map((e) => `Row ${e.row}: ${e.message}`)
+          .join("\n");
+        toast.error(preview, { duration: 6000 });
+      }
       products.refetch();
     } catch (err) {
       toast.error((err as Error).message || "Import failed");
     } finally {
       setImporting(false);
     }
+  };
+
+  // Bulk-insert template. Images are intentionally omitted — admins add them
+  // per product afterwards via the edit screen (the import only seeds records).
+  const handleDownloadTemplate = () => {
+    const headers = [
+      "name",
+      "brand",
+      "sku",
+      "slug",
+      "category",
+      "mrp",
+      "salePrice",
+      "stock",
+      "lowStockThreshold",
+    ];
+    const sample = [
+      "Classmate Spiral Notebook A5",
+      "Classmate",
+      "CM-A5-001",
+      "classmate-spiral-notebook-a5",
+      "Notebooks",
+      "120",
+      "85",
+      "50",
+      "5",
+    ];
+    const csv = `﻿${headers.join(",")}\r\n${sample.join(",")}\r\n`;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "carnet-products-template.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   };
 
   const handleDuplicate = async (p: AdminProduct) => {
@@ -243,9 +299,18 @@ export default function ProductsPage() {
             }}
           />
           <button
+            onClick={handleDownloadTemplate}
+            className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2"
+            title="Download the CSV template for bulk product import"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Template
+          </button>
+          <button
             onClick={() => fileInput.current?.click()}
             disabled={importing}
             className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
+            title="Bulk-insert products from a CSV file, then add images per product"
           >
             <Upload className="w-3.5 h-3.5" />
             {importing ? "Importing…" : "Import CSV"}

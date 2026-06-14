@@ -74,13 +74,15 @@ function CouponCard({
           <button
             onClick={onToggle}
             disabled={toggle.isPending}
-            className={`relative w-10 h-5 rounded-pill transition-colors ${
+            role="switch"
+            aria-checked={coupon.active}
+            className={`relative inline-flex items-center w-9 h-5 p-0.5 rounded-pill transition-colors flex-shrink-0 ${
               coupon.active ? "bg-white/40" : "bg-white/10"
             } ${toggle.isPending ? "opacity-50" : ""}`}
           >
             <span
-              className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-                coupon.active ? "translate-x-5" : "translate-x-0.5"
+              className={`h-4 w-4 bg-white rounded-full shadow transition-transform ${
+                coupon.active ? "translate-x-4" : "translate-x-0"
               }`}
             />
           </button>

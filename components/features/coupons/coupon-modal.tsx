@@ -224,13 +224,15 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
           <p className="text-text-primary text-sm font-medium">Active immediately</p>
           <div
             onClick={() => setActive(!active)}
-            className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${
+            role="switch"
+            aria-checked={active}
+            className={`relative inline-flex items-center w-9 h-5 p-0.5 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
               active ? "bg-accent" : "bg-surface-variant border border-divider"
             }`}
           >
             <div
-              className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-                active ? "translate-x-5" : "translate-x-0.5"
+              className={`h-4 w-4 bg-white rounded-full shadow transition-transform ${
+                active ? "translate-x-4" : "translate-x-0"
               }`}
             />
           </div>

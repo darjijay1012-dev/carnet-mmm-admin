@@ -35,7 +35,27 @@ export default function AnalyticsPage() {
   const [exporting, setExporting] = useState(false);
 
   const range = PERIODS.find((p) => p.key === period)!.range;
-  const args = from && to ? { from, to, range: "custom" as AnalyticsRange } : { range };
+  const today = new Date().toISOString().slice(0, 10);
+  // A custom range is only valid (and only queried) when both ends are set and
+  // the end is not before the start.
+  const customRangeValid = !!from && !!to && from <= to;
+  const args =
+    customRangeValid ? { from, to, range: "custom" as AnalyticsRange } : { range };
+
+  const handleFromChange = (value: string) => {
+    setFrom(value);
+    // If the existing end date is now before the new start, clear it so the
+    // user can't hold an inverted range.
+    if (to && value && to < value) setTo("");
+  };
+
+  const handleToChange = (value: string) => {
+    if (from && value && value < from) {
+      toast.error("End date can't be before the start date");
+      return;
+    }
+    setTo(value);
+  };
 
   const kpis = useAnalyticsKpis(args);
   const daily = useDailyRevenue(args);
@@ -67,7 +87,7 @@ export default function AnalyticsPage() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      await exportAnalytics({ ...args, format: "xlsx" });
+      await exportAnalytics(args);
       toast.success("Export downloaded");
     } catch (err) {
       toast.error((err as Error).message || "Export failed");
@@ -84,14 +104,17 @@ export default function AnalyticsPage() {
           <input
             type="date"
             value={from}
-            onChange={(e) => setFrom(e.target.value)}
+            max={to || today}
+            onChange={(e) => handleFromChange(e.target.value)}
             className="bg-transparent border-0 focus:outline-none text-[12.5px] text-text-primary"
           />
           <span className="text-text-tertiary">→</span>
           <input
             type="date"
             value={to}
-            onChange={(e) => setTo(e.target.value)}
+            min={from || undefined}
+            max={today}
+            onChange={(e) => handleToChange(e.target.value)}
             className="bg-transparent border-0 focus:outline-none text-[12.5px] text-text-primary"
           />
         </div>
@@ -111,13 +134,13 @@ export default function AnalyticsPage() {
           {PERIODS.map((p) => (
             <button
               key={p.key}
-              disabled={!!(from && to)}
+              disabled={customRangeValid}
               onClick={() => setPeriod(p.key)}
               className={`px-3 py-1 text-xs font-medium rounded-pill transition-colors ${
-                period === p.key && !(from && to)
+                period === p.key && !customRangeValid
                   ? "bg-accent text-text-primary"
                   : "bg-surface-variant text-text-secondary hover:bg-accent/10"
-              } ${from && to ? "opacity-50 cursor-not-allowed" : ""}`}
+              } ${customRangeValid ? "opacity-50 cursor-not-allowed" : ""}`}
             >
               {p.key}
             </button>
@@ -304,7 +327,7 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      {from && to && (
+      {customRangeValid && (
         <p className="text-xs text-text-tertiary mt-4 text-center">
           Showing {formatDate(from)} → {formatDate(to)}
         </p>

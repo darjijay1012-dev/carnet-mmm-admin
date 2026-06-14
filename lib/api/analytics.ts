@@ -154,10 +154,12 @@ export function usePaymentSplit(args?: RangeArgs) {
   });
 }
 
-/** Excel export. Backend uses POST, returns a streamed file. */
-export async function exportAnalytics(args: RangeArgs & { format?: "xlsx" | "csv" }) {
-  const filename = `analytics-${args.range ?? "custom"}-${Date.now()}.${
-    args.format ?? "xlsx"
-  }`;
+/**
+ * CSV export. Backend (POST /admin/analytics/export) streams a real CSV that
+ * Excel/Sheets open natively. We download it with a `.csv` extension — naming
+ * it `.xlsx` previously made Excel reject it as an "unsupported file type".
+ */
+export async function exportAnalytics(args: RangeArgs) {
+  const filename = `carnet-analytics-${args.range ?? "custom"}-${Date.now()}.csv`;
   await postDownload("/admin/analytics/export", args, filename);
 }
