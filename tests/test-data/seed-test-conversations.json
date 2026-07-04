@@ -1,0 +1,219 @@
+[
+  {
+    "_id": "cv_TEST01KW6E0B8L7K5E1O3R2F4GIH61",
+    "customerId": "u_01KV11YJA0J442TZT0D88AN0B9",
+    "customer": "dharmesh vaghela",
+    "customerPhone": "+919909921957",
+    "avatarInitials": "DV",
+    "lastMessage": "TEST_When will my order be delivered?",
+    "lastTime": { "$date": "2026-06-18T11:30:00.000Z" },
+    "unreadCount": 1,
+    "status": "Open",
+    "assignedTo": null,
+    "messages": [
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH61A",
+        "from": "customer",
+        "senderId": "u_01KV11YJA0J442TZT0D88AN0B9",
+        "text": "TEST_Hi, I placed order TEST_CN-000001 a few days ago. When will it be delivered?",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-18T11:30:00.000Z" }
+      }
+    ],
+    "quotes": [],
+    "createdAt": { "$date": "2026-06-18T11:30:00.000Z" },
+    "updatedAt": { "$date": "2026-06-18T11:30:00.000Z" }
+  },
+  {
+    "_id": "cv_TEST01KW6E0B8L7K5E1O3R2F4GIH62",
+    "customerId": "u_01KV5RQC4M1QTWHV6P5686192R",
+    "customer": "jay",
+    "customerPhone": "+916355278301",
+    "avatarInitials": "J",
+    "lastMessage": "TEST_Thanks, refund received!",
+    "lastTime": { "$date": "2026-06-15T16:45:00.000Z" },
+    "unreadCount": 0,
+    "status": "Resolved",
+    "assignedTo": "AU_01KV07NJH3B4WDE21HG8Y9J7BN",
+    "messages": [
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH62A",
+        "from": "customer",
+        "senderId": "u_01KV5RQC4M1QTWHV6P5686192R",
+        "text": "TEST_The pens I received were leaking. I want a refund.",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-14T10:00:00.000Z" }
+      },
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH62B",
+        "from": "admin",
+        "senderId": "AU_01KV07NJH3B4WDE21HG8Y9J7BN",
+        "text": "TEST_Sorry to hear that. A refund of ₹140 has been initiated to your original payment method.",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-14T11:30:00.000Z" }
+      },
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH62C",
+        "from": "customer",
+        "senderId": "u_01KV5RQC4M1QTWHV6P5686192R",
+        "text": "TEST_Thanks, refund received!",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-15T16:45:00.000Z" }
+      }
+    ],
+    "quotes": [],
+    "createdAt": { "$date": "2026-06-14T10:00:00.000Z" },
+    "updatedAt": { "$date": "2026-06-15T16:45:00.000Z" }
+  },
+  {
+    "_id": "cv_TEST01KW6E0B8L7K5E1O3R2F4GIH63",
+    "customerId": "u_01KVMK52AW3CQWPW6P6HSXGCPK",
+    "customer": "Khushi patel",
+    "customerPhone": "+918200637237",
+    "avatarInitials": "KP",
+    "lastMessage": "TEST_Can you tell me if the watercolours are non-toxic?",
+    "lastTime": { "$date": "2026-06-19T09:15:00.000Z" },
+    "unreadCount": 2,
+    "status": "Open",
+    "assignedTo": null,
+    "messages": [
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH63A",
+        "from": "customer",
+        "senderId": "u_01KVMK52AW3CQWPW6P6HSXGCPK",
+        "text": "TEST_Hello",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-19T09:10:00.000Z" }
+      },
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH63B",
+        "from": "customer",
+        "senderId": "u_01KVMK52AW3CQWPW6P6HSXGCPK",
+        "text": "TEST_Can you tell me if the watercolours are non-toxic?",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-19T09:15:00.000Z" }
+      }
+    ],
+    "quotes": [],
+    "createdAt": { "$date": "2026-06-19T09:10:00.000Z" },
+    "updatedAt": { "$date": "2026-06-19T09:15:00.000Z" }
+  },
+  {
+    "_id": "cv_TEST01KW6E0B8L7K5E1O3R2F4GIH64",
+    "customerId": null,
+    "customer": "TEST_Greenfield International School",
+    "customerPhone": "+919823300011",
+    "avatarInitials": "GS",
+    "lastMessage": "TEST_Need quote for 500 notebooks + 200 pen packs for new school year.",
+    "lastTime": { "$date": "2026-06-17T14:00:00.000Z" },
+    "unreadCount": 1,
+    "status": "Bulk Inquiry",
+    "assignedTo": null,
+    "messages": [
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH64A",
+        "from": "customer",
+        "senderId": null,
+        "text": "TEST_Hello, we are a school in Vadodara. Need quote for 500 notebooks + 200 pen packs for new school year. Required by 15 July.",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-17T14:00:00.000Z" }
+      }
+    ],
+    "quotes": [],
+    "createdAt": { "$date": "2026-06-17T14:00:00.000Z" },
+    "updatedAt": { "$date": "2026-06-17T14:00:00.000Z" }
+  },
+  {
+    "_id": "cv_TEST01KW6E0B8L7K5E1O3R2F4GIH65",
+    "customerId": null,
+    "customer": "TEST_Aakar Coaching Classes",
+    "customerPhone": "+919712255443",
+    "avatarInitials": "AC",
+    "lastMessage": "TEST_Quote received, will confirm by Friday.",
+    "lastTime": { "$date": "2026-06-16T15:30:00.000Z" },
+    "unreadCount": 0,
+    "status": "Bulk Inquiry",
+    "assignedTo": "AU_01KV12J55QHD4Z9C2T2QJJ051E",
+    "messages": [
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH65A",
+        "from": "customer",
+        "senderId": null,
+        "text": "TEST_Need 300 A4 paper reams for our coaching centres.",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-15T10:00:00.000Z" }
+      },
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH65B",
+        "from": "admin",
+        "senderId": "AU_01KV12J55QHD4Z9C2T2QJJ051E",
+        "text": "TEST_Hi! I've sent over a quote at ₹270/ream — total ₹81,000 incl. delivery. Let us know.",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-16T11:00:00.000Z" }
+      },
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH65C",
+        "from": "customer",
+        "senderId": null,
+        "text": "TEST_Quote received, will confirm by Friday.",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-16T15:30:00.000Z" }
+      }
+    ],
+    "quotes": [
+      {
+        "items": [
+          { "productId": "p_01KV08BHFSF56HVWNBHYV57S2A", "qty": 300, "negotiatedPrice": 270 }
+        ],
+        "validUntil": { "$date": "2026-06-30T00:00:00.000Z" },
+        "notes": "TEST_Bulk discount of 10% applied",
+        "total": 81000,
+        "createdBy": "AU_01KV12J55QHD4Z9C2T2QJJ051E",
+        "createdAt": { "$date": "2026-06-16T11:00:00.000Z" }
+      }
+    ],
+    "createdAt": { "$date": "2026-06-15T10:00:00.000Z" },
+    "updatedAt": { "$date": "2026-06-16T15:30:00.000Z" }
+  },
+  {
+    "_id": "cv_TEST01KW6E0B8L7K5E1O3R2F4GIH66",
+    "customerId": "u_01KV11YJA0J442TZT0D88AN0B9",
+    "customer": "dharmesh vaghela",
+    "customerPhone": "+919909921957",
+    "avatarInitials": "DV",
+    "lastMessage": "TEST_Issue resolved, thanks.",
+    "lastTime": { "$date": "2026-06-12T18:00:00.000Z" },
+    "unreadCount": 0,
+    "status": "Resolved",
+    "assignedTo": "AU_01KV07NJH3B4WDE21HG8Y9J7BN",
+    "messages": [
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH66A",
+        "from": "customer",
+        "senderId": "u_01KV11YJA0J442TZT0D88AN0B9",
+        "text": "TEST_My delivery is late by 2 days. Where is the order?",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-12T09:00:00.000Z" }
+      },
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH66B",
+        "from": "admin",
+        "senderId": "AU_01KV07NJH3B4WDE21HG8Y9J7BN",
+        "text": "TEST_Apologies for the delay. I see the courier delay reported on AWB. Out for delivery today between 4-7pm.",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-12T10:30:00.000Z" }
+      },
+      {
+        "_id": "msg_TEST01KW6E0B8L7K5E1O3R2F4GIH66C",
+        "from": "customer",
+        "senderId": "u_01KV11YJA0J442TZT0D88AN0B9",
+        "text": "TEST_Issue resolved, thanks.",
+        "attachments": [],
+        "timestamp": { "$date": "2026-06-12T18:00:00.000Z" }
+      }
+    ],
+    "quotes": [],
+    "createdAt": { "$date": "2026-06-12T09:00:00.000Z" },
+    "updatedAt": { "$date": "2026-06-12T18:00:00.000Z" }
+  }
+]

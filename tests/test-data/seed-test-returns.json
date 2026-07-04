@@ -1,0 +1,72 @@
+[
+  {
+    "_id": "rt_TEST01KW5D9A7K6J4D0N2Q1E3FHG51",
+    "orderId": "ord_S0K5YP9RHHC3NANAPCWCSGTYED",
+    "userId": "u_01KV5RQC4M1QTWHV6P5686192R",
+    "items": [
+      { "orderItemId": "oi_0JQ7ZWRDY4DPFPN4BPQ9SJ3N57", "qty": 1 }
+    ],
+    "reason": "Damaged on arrival",
+    "notes": "TEST_Spiral binding was bent when the package arrived. Customer wants a refund.",
+    "photos": [],
+    "status": "requested",
+    "createdAt": { "$date": "2026-06-09T10:00:00.000Z" },
+    "updatedAt": { "$date": "2026-06-09T10:00:00.000Z" }
+  },
+  {
+    "_id": "rt_TEST01KW5D9A7K6J4D0N2Q1E3FHG52",
+    "orderId": "ord_S0K5YP9RHHC3NANAPCWCSGTYED",
+    "userId": "u_01KV5RQC4M1QTWHV6P5686192R",
+    "items": [
+      { "orderItemId": "oi_T1E2TXCM4AAVAANE4NTRQCTARQ", "qty": 1 }
+    ],
+    "reason": "Wrong item delivered",
+    "notes": "TEST_Customer ordered Reynolds 045 but received a different pen pack.",
+    "photos": [],
+    "status": "approved",
+    "createdAt": { "$date": "2026-06-08T11:00:00.000Z" },
+    "updatedAt": { "$date": "2026-06-08T14:30:00.000Z" }
+  },
+  {
+    "_id": "rt_TEST01KW5D9A7K6J4D0N2Q1E3FHG53",
+    "orderId": "ord_7TGJXZ6AJ4M71V5RC2D5MA9AWE",
+    "userId": "u_01KVMK52AW3CQWPW6P6HSXGCPK",
+    "items": [
+      { "orderItemId": "oi_FAKE1A1B2C3D4E5F6G7H8I9J0K", "qty": 1 }
+    ],
+    "reason": "Defective product",
+    "notes": "TEST_Watercolour tubes were already dry on arrival.",
+    "photos": [],
+    "status": "refunded",
+    "createdAt": { "$date": "2026-06-05T09:00:00.000Z" },
+    "updatedAt": { "$date": "2026-06-07T16:00:00.000Z" }
+  },
+  {
+    "_id": "rt_TEST01KW5D9A7K6J4D0N2Q1E3FHG54",
+    "orderId": "ord_7TGJXZ6AJ4M71V5RC2D5MA9AWE",
+    "userId": "u_01KVMK52AW3CQWPW6P6HSXGCPK",
+    "items": [
+      { "orderItemId": "oi_FAKE2B2C3D4E5F6G7H8I9J0K1L", "qty": 1 }
+    ],
+    "reason": "Changed mind",
+    "notes": "TEST_Customer says they no longer need the pencils.",
+    "photos": [],
+    "status": "rejected",
+    "createdAt": { "$date": "2026-06-06T10:00:00.000Z" },
+    "updatedAt": { "$date": "2026-06-06T15:30:00.000Z" }
+  },
+  {
+    "_id": "rt_TEST01KW5D9A7K6J4D0N2Q1E3FHG55",
+    "orderId": "ord_S0K5YP9RHHC3NANAPCWCSGTYED",
+    "userId": "u_01KV5RQC4M1QTWHV6P5686192R",
+    "items": [
+      { "orderItemId": "oi_0JQ7ZWRDY4DPFPN4BPQ9SJ3N57", "qty": 1 }
+    ],
+    "reason": "Damaged on arrival",
+    "notes": "TEST_Second-stage return — picked up by courier, awaiting QA.",
+    "photos": [],
+    "status": "picked",
+    "createdAt": { "$date": "2026-06-10T08:00:00.000Z" },
+    "updatedAt": { "$date": "2026-06-12T11:00:00.000Z" }
+  }
+]

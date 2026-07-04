@@ -1,0 +1,62 @@
+[
+  {
+    "_id": "zn_TEST01KW3B7Y5H4G2B8L0O9C1DFE31",
+    "letter": "A",
+    "name": "TEST_Zone A — Godhra City",
+    "coverage": "Godhra City limits",
+    "pincodes": ["389001", "389002", "389003"],
+    "deliveryDays": "Same / Next Day",
+    "charge": 0,
+    "freeAbove": "Always Free",
+    "color": "#2D9B4E",
+    "active": true,
+    "sortOrder": 1,
+    "createdAt": { "$date": "2026-04-01T10:00:00.000Z" },
+    "updatedAt": { "$date": "2026-04-01T10:00:00.000Z" }
+  },
+  {
+    "_id": "zn_TEST01KW3B7Y5H4G2B8L0O9C1DFE32",
+    "letter": "B",
+    "name": "TEST_Zone B — Panchmahal District",
+    "coverage": "Halol, Kalol, Lunawada and surrounding (15 pincodes)",
+    "pincodes": ["389350", "389360", "389370", "389380", "389390"],
+    "deliveryDays": "1 – 2 Days",
+    "charge": 40,
+    "freeAbove": 499,
+    "color": "#E8A020",
+    "active": true,
+    "sortOrder": 2,
+    "createdAt": { "$date": "2026-04-01T10:00:00.000Z" },
+    "updatedAt": { "$date": "2026-04-01T10:00:00.000Z" }
+  },
+  {
+    "_id": "zn_TEST01KW3B7Y5H4G2B8L0O9C1DFE33",
+    "letter": "C",
+    "name": "TEST_Zone C — Rest of Gujarat",
+    "coverage": "Ahmedabad, Vadodara, Anand + 42 cities",
+    "pincodes": ["380001", "380015", "390007", "395007", "388001"],
+    "deliveryDays": "2 – 4 Days",
+    "charge": 60,
+    "freeAbove": 799,
+    "color": "#1C2951",
+    "active": true,
+    "sortOrder": 3,
+    "createdAt": { "$date": "2026-04-01T10:00:00.000Z" },
+    "updatedAt": { "$date": "2026-04-01T10:00:00.000Z" }
+  },
+  {
+    "_id": "zn_TEST01KW3B7Y5H4G2B8L0O9C1DFE34",
+    "letter": "D",
+    "name": "TEST_Zone D — Pan India",
+    "coverage": "All other serviceable pincodes in India",
+    "pincodes": ["110001", "400001", "560001", "600001", "700001"],
+    "deliveryDays": "4 – 7 Days",
+    "charge": 80,
+    "freeAbove": 999,
+    "color": "#6D40C7",
+    "active": true,
+    "sortOrder": 4,
+    "createdAt": { "$date": "2026-04-01T10:00:00.000Z" },
+    "updatedAt": { "$date": "2026-04-01T10:00:00.000Z" }
+  }
+]

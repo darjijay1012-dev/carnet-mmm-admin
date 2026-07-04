@@ -19,9 +19,28 @@ export function KpiCard({ label, value, trend, trendType, icon: Icon, iconColor,
     "#F59E0B";
 
   const showPill = trendType === "warning";
+  const clickable = typeof onClick === "function";
 
   return (
-    <div className="bg-surface rounded-card shadow-card p-5 relative" style={{ minHeight: 120 }}>
+    <div
+      className={`bg-surface rounded-card shadow-card p-5 relative${
+        clickable ? " cursor-pointer hover:shadow-md transition-shadow" : ""
+      }`}
+      style={{ minHeight: 120 }}
+      onClick={clickable ? onClick : undefined}
+      role={clickable ? "button" : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      onKeyDown={
+        clickable
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick?.();
+              }
+            }
+          : undefined
+      }
+    >
       {/* Icon — absolute top-right per design */}
       <div className="absolute top-5 right-5 opacity-90">
         <Icon style={{ width: 28, height: 28, color: iconColor ?? "#E8A020", strokeWidth: 1.8 }} />
@@ -52,8 +71,7 @@ export function KpiCard({ label, value, trend, trendType, icon: Icon, iconColor,
           </span>
         ) : (
           <span
-            style={{ fontSize: 12, color: trendColor, fontWeight: 500, cursor: trendType === "link" ? "pointer" : "default" }}
-            onClick={onClick}
+            style={{ fontSize: 12, color: trendColor, fontWeight: 500, cursor: clickable ? "pointer" : "default" }}
           >
             {trend}
           </span>
