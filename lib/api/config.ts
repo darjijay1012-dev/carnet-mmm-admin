@@ -10,7 +10,7 @@
  */
 const host =
   process.env.NEXT_PUBLIC_API_BASE_URL ??
-  "https://carnet-mmm-backend-production.up.railway.app";
+  "https://carnet-mmm-backend.onrender.com";
 const prefix = process.env.NEXT_PUBLIC_API_PREFIX ?? "/v1";
 
 export const API_HOST = host.replace(/\/$/, "");

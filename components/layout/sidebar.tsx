@@ -6,7 +6,7 @@ import {
   LayoutDashboard, BarChart3, ShoppingBag, Truck, RotateCcw,
   Package, Tag, Archive, Users, Star, MessageSquare,
   CreditCard, Banknote, Ticket, Bell, Image, MapPin,
-  Settings, Shield, LogOut, TrendingUp,
+  Settings, Shield, LogOut, TrendingUp, Zap,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -69,6 +69,11 @@ function buildNavSections(
         { href: "/coupons", label: "Coupons", icon: Ticket, exact: true },
         { href: "/notifications", label: "Push Notifications", icon: Bell, exact: true },
         { href: "/banners", label: "Banners & Offers", icon: Image, exact: true },
+        // Automation can push to every customer at once, so it is Super Admin
+        // only — matched by requireSuperAdmin on /admin/automation/*.
+        ...(isSuperAdmin
+          ? [{ href: "/automation", label: "Automation", icon: Zap, exact: true }]
+          : []),
       ],
     },
     {

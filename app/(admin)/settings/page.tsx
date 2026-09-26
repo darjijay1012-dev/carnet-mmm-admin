@@ -6,9 +6,11 @@ import toast from "react-hot-toast";
 
 import {
   AdminSettings,
+  PaymentMode,
   useAdminSettings,
   useTestRazorpay,
   useTestShiprocket,
+  useTestSmtp,
   useUpdateAdminSettings,
 } from "@/lib/api/settings";
 
@@ -23,6 +25,22 @@ const TABS: { v: Tab; label: string }[] = [
   { v: "advanced", label: "Advanced" },
 ];
 
+const PAYMENT_MODES: { v: PaymentMode; label: string; help: string }[] = [
+  { v: "both", label: "Accept both", help: "Customers choose COD or online payment." },
+  {
+    v: "prepaid_only",
+    label: "Prepaid only",
+    help: "Every order must be paid online. COD is hidden in the app.",
+  },
+  {
+    v: "cod_only",
+    label: "COD only",
+    help: "Online payment is hidden. All orders are cash on delivery.",
+  },
+];
+
+const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+
 function Field({
   label,
   value,
@@ -30,6 +48,7 @@ function Field({
   type = "text",
   placeholder,
   hint,
+  disabled,
 }: {
   label: string;
   value: string;
@@ -37,16 +56,18 @@ function Field({
   type?: string;
   placeholder?: string;
   hint?: string;
+  disabled?: boolean;
 }) {
   return (
-    <div>
+    <div className={disabled ? "opacity-50" : undefined}>
       <label className="block text-xs font-medium text-text-secondary mb-1.5">{label}</label>
       <input
         type={type}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary w-full focus:outline-none focus:border-primary"
+        className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary w-full focus:outline-none focus:border-primary disabled:cursor-not-allowed"
       />
       {hint && <p className="text-[11px] text-text-tertiary mt-1">{hint}</p>}
     </div>
@@ -58,11 +79,13 @@ function NumField({
   value,
   onChange,
   hint,
+  disabled,
 }: {
   label: string;
   value: number | undefined;
   onChange: (v: number) => void;
   hint?: string;
+  disabled?: boolean;
 }) {
   return (
     <Field
@@ -71,6 +94,7 @@ function NumField({
       onChange={(v) => onChange(Number(v) || 0)}
       type="number"
       hint={hint}
+      disabled={disabled}
     />
   );
 }
@@ -114,8 +138,26 @@ export default function SettingsPage() {
   const update = useUpdateAdminSettings();
   const testRzp = useTestRazorpay();
   const testShip = useTestShiprocket();
+  const testSmtp = useTestSmtp();
 
   const [draft, setDraft] = useState<AdminSettings>({});
+
+  const mode: PaymentMode = draft.payments?.mode ?? "both";
+  const codFieldsDisabled = mode === "prepaid_only";
+
+  // Spells out the consequence of the selected mode before the operator saves,
+  // so "prepaid only" doesn't have to be verified by opening the app.
+  const checkoutPreview = (() => {
+    const max = draft.payments?.codMaxOrder ?? 0;
+    const min = draft.payments?.codMinOrder ?? 0;
+    const online = mode === "cod_only" ? "Online ✗ hidden" : "Online ✓";
+    if (mode === "prepaid_only") return `${online} · COD ✗ hidden`;
+    const limits = [
+      min > 0 ? `min ${inr(min)}` : null,
+      max > 0 ? `max ${inr(max)}` : null,
+    ].filter(Boolean);
+    return `${online} · COD ✓${limits.length ? ` (${limits.join(", ")})` : ""}`;
+  })();
 
   useEffect(() => {
     if (settings.data) setDraft(settings.data);
@@ -130,7 +172,14 @@ export default function SettingsPage() {
 
   const handleSave = async () => {
     try {
-      await update.mutateAsync({ [tab]: draft[tab] });
+      // Maintenance mode is stored under `general` on the backend but is edited
+      // on the Advanced tab, so that tab has to save both sections or the
+      // toggle would silently never persist.
+      const body: AdminSettings =
+        tab === "advanced"
+          ? { advanced: draft.advanced, general: draft.general }
+          : { [tab]: draft[tab] };
+      await update.mutateAsync(body);
       toast.success(`${TABS.find((t) => t.v === tab)?.label} settings saved`);
     } catch (err) {
       toast.error((err as Error).message || "Save failed");
@@ -182,16 +231,23 @@ export default function SettingsPage() {
               value={draft.general?.storeName ?? ""}
               onChange={(v) => merge("general", { storeName: v })}
             />
+            <Field
+              label="Legal Name"
+              value={draft.general?.legalName ?? ""}
+              onChange={(v) => merge("general", { legalName: v })}
+              hint="Registered entity on the GST invoice — not the brand name."
+            />
             <div className="grid grid-cols-2 gap-3">
               <Field
-                label="Support Email"
-                value={draft.general?.supportEmail ?? ""}
-                onChange={(v) => merge("general", { supportEmail: v })}
+                label="Store Email"
+                value={draft.general?.storeEmail ?? ""}
+                onChange={(v) => merge("general", { storeEmail: v })}
+                hint="Receives the daily sales digest."
               />
               <Field
-                label="Support Phone"
-                value={draft.general?.supportPhone ?? ""}
-                onChange={(v) => merge("general", { supportPhone: v })}
+                label="Store Phone"
+                value={draft.general?.storePhone ?? ""}
+                onChange={(v) => merge("general", { storePhone: v })}
               />
             </div>
             <Field
@@ -199,44 +255,99 @@ export default function SettingsPage() {
               value={draft.general?.storeAddress ?? ""}
               onChange={(v) => merge("general", { storeAddress: v })}
             />
-            <Field
-              label="Store Hours"
-              value={draft.general?.storeHours ?? ""}
-              onChange={(v) => merge("general", { storeHours: v })}
-            />
+            <div className="grid grid-cols-2 gap-3">
+              <Field
+                label="Currency"
+                value={draft.general?.currency ?? ""}
+                onChange={(v) => merge("general", { currency: v })}
+              />
+              <Field
+                label="Timezone"
+                value={draft.general?.timezone ?? ""}
+                onChange={(v) => merge("general", { timezone: v })}
+              />
+            </div>
           </div>
         )}
 
         {tab === "payments" && (
-          <div className="space-y-4">
+          <div className="space-y-5">
+            <div>
+              <p className="text-sm font-semibold text-text-primary">Order acceptance</p>
+              <p className="text-[11.5px] text-text-tertiary mt-0.5 mb-3">
+                Controls which payment methods the mobile app offers at checkout. The server
+                rejects any order that uses a method disabled here.
+              </p>
+              <div className="grid grid-cols-3 gap-3">
+                {PAYMENT_MODES.map((m) => {
+                  const active = (draft.payments?.mode ?? "both") === m.v;
+                  return (
+                    <button
+                      key={m.v}
+                      onClick={() => merge("payments", { mode: m.v })}
+                      className={`text-left rounded-card border p-3.5 transition-colors ${
+                        active
+                          ? "border-accent bg-accent/5"
+                          : "border-divider bg-surface-variant hover:border-text-tertiary"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <span
+                          className={`w-3.5 h-3.5 rounded-full border-2 flex-shrink-0 ${
+                            active ? "border-accent bg-accent" : "border-divider"
+                          }`}
+                        />
+                        <span className="text-sm font-semibold text-text-primary">{m.label}</span>
+                      </div>
+                      <p className="text-[11.5px] text-text-tertiary leading-snug">{m.help}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-card border border-divider bg-surface-variant px-3.5 py-2.5">
+              <p className="text-[11px] uppercase tracking-wide text-text-tertiary font-medium mb-1">
+                App checkout will show
+              </p>
+              <p className="text-sm text-text-primary">{checkoutPreview}</p>
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
-              <Field
-                label="Razorpay Key ID"
-                value={draft.payments?.razorpayKeyId ?? ""}
-                onChange={(v) => merge("payments", { razorpayKeyId: v })}
+              <NumField
+                label="COD minimum order (₹)"
+                value={draft.payments?.codMinOrder}
+                onChange={(v) => merge("payments", { codMinOrder: v })}
+                hint="0 for no minimum"
+                disabled={codFieldsDisabled}
               />
-              <Field
-                label="Razorpay Webhook Secret"
-                type="password"
-                value={draft.payments?.razorpayWebhookSecret ?? ""}
-                onChange={(v) => merge("payments", { razorpayWebhookSecret: v })}
+              <NumField
+                label="COD maximum order (₹)"
+                value={draft.payments?.codMaxOrder}
+                onChange={(v) => merge("payments", { codMaxOrder: v })}
+                hint="0 for no ceiling"
+                disabled={codFieldsDisabled}
               />
             </div>
-            <Toggle
-              label="Online payments enabled"
-              on={draft.payments?.onlinePaymentsEnabled ?? true}
-              onChange={(v) => merge("payments", { onlinePaymentsEnabled: v })}
+
+            <Field
+              label="Message shown when COD is unavailable"
+              value={draft.payments?.codDisabledMessage ?? ""}
+              onChange={(v) => merge("payments", { codDisabledMessage: v })}
+              hint="Shown to the customer verbatim in the app."
             />
+
+            <div className="pt-1 border-t border-divider" />
             <Toggle
-              label="Cash on Delivery enabled"
-              on={draft.payments?.codEnabled ?? true}
-              onChange={(v) => merge("payments", { codEnabled: v })}
+              label="Razorpay enabled"
+              description="Turn off to hide online payment even in 'Accept both' mode."
+              on={draft.payments?.razorpayEnabled ?? false}
+              onChange={(v) => merge("payments", { razorpayEnabled: v })}
             />
-            <NumField
-              label="COD Limit (₹)"
-              value={draft.payments?.codLimit}
-              onChange={(v) => merge("payments", { codLimit: v })}
-              hint="Maximum order value allowed for COD"
+            <Field
+              label="Razorpay Key ID"
+              value={draft.payments?.razorpayKeyId ?? ""}
+              onChange={(v) => merge("payments", { razorpayKeyId: v })}
             />
             <button
               onClick={() => handleTest(() => testRzp.mutateAsync())}
@@ -250,29 +361,23 @@ export default function SettingsPage() {
 
         {tab === "shipping" && (
           <div className="space-y-4">
+            <Toggle
+              label="Shiprocket enabled"
+              on={draft.shipping?.shiprocketEnabled ?? false}
+              onChange={(v) => merge("shipping", { shiprocketEnabled: v })}
+            />
             <Field
               label="Shiprocket Token"
               type="password"
               value={draft.shipping?.shiprocketToken ?? ""}
               onChange={(v) => merge("shipping", { shiprocketToken: v })}
             />
-            <div className="grid grid-cols-3 gap-3">
-              <NumField
-                label="Default Delivery Charge (₹)"
-                value={draft.shipping?.defaultDeliveryCharge}
-                onChange={(v) => merge("shipping", { defaultDeliveryCharge: v })}
-              />
-              <NumField
-                label="Free Above (₹)"
-                value={draft.shipping?.freeDeliveryAbove}
-                onChange={(v) => merge("shipping", { freeDeliveryAbove: v })}
-              />
-              <Field
-                label="Pickup Pincode"
-                value={draft.shipping?.pickupPincode ?? ""}
-                onChange={(v) => merge("shipping", { pickupPincode: v })}
-              />
-            </div>
+            <NumField
+              label="Free Shipping Threshold (₹)"
+              value={draft.shipping?.freeShippingThreshold}
+              onChange={(v) => merge("shipping", { freeShippingThreshold: v })}
+              hint="Orders at or above this value ship free."
+            />
             <button
               onClick={() => handleTest(() => testShip.mutateAsync())}
               disabled={testShip.isPending}
@@ -292,16 +397,30 @@ export default function SettingsPage() {
               onChange={(v) => merge("notifications", { fcmServerKey: v })}
               hint="Used to send push notifications to the mobile app"
             />
-            <Field
-              label="SMS Sender ID"
-              value={draft.notifications?.smsSenderId ?? ""}
-              onChange={(v) => merge("notifications", { smsSenderId: v })}
+            <Toggle
+              label="Order confirmation email"
+              on={draft.notifications?.orderConfirmationEmail ?? true}
+              onChange={(v) => merge("notifications", { orderConfirmationEmail: v })}
             />
-            <Field
-              label="Email From"
-              value={draft.notifications?.emailFrom ?? ""}
-              onChange={(v) => merge("notifications", { emailFrom: v })}
+            <Toggle
+              label="Low stock alert email"
+              on={draft.notifications?.lowStockAlertEmail ?? true}
+              onChange={(v) => merge("notifications", { lowStockAlertEmail: v })}
             />
+            <div className="pt-3 border-t border-divider">
+              <p className="text-sm font-medium text-text-primary">Email delivery (SMTP)</p>
+              <p className="text-[11.5px] text-text-tertiary mt-0.5 mb-3">
+                Sign-in codes are delivered by email, so customers cannot log in at all if SMTP
+                is broken. Credentials live in the server environment, not here.
+              </p>
+              <button
+                onClick={() => handleTest(() => testSmtp.mutateAsync())}
+                disabled={testSmtp.isPending}
+                className="border border-divider text-text-secondary text-sm rounded-button h-10 px-4 hover:bg-surface-variant disabled:opacity-50"
+              >
+                {testSmtp.isPending ? "Testing…" : "Test email connection"}
+              </button>
+            </div>
           </div>
         )}
 
@@ -318,9 +437,10 @@ export default function SettingsPage() {
               onChange={(v) => merge("tax", { gstNumber: v })}
             />
             <NumField
-              label="GST Percent"
-              value={draft.tax?.gstPercent}
-              onChange={(v) => merge("tax", { gstPercent: v })}
+              label="Default GST Rate (%)"
+              value={draft.tax?.defaultGstRate}
+              onChange={(v) => merge("tax", { defaultGstRate: v })}
+              hint="Applied to products that don't carry their own rate."
             />
           </div>
         )}
@@ -330,28 +450,20 @@ export default function SettingsPage() {
             <Toggle
               label="Maintenance Mode"
               description="Customer app shows a maintenance screen and blocks orders"
-              on={draft.advanced?.maintenanceMode ?? false}
-              onChange={(v) => merge("advanced", { maintenanceMode: v })}
+              on={draft.general?.maintenanceMode ?? false}
+              onChange={(v) => merge("general", { maintenanceMode: v })}
             />
-            <Field
-              label="Maintenance Message"
-              value={(draft.advanced?.maintenanceMessage as string) ?? ""}
-              onChange={(v) => merge("advanced", { maintenanceMessage: v })}
+            <Toggle
+              label="Audit log enabled"
+              description="Records every admin action. Leave on unless storage is a concern."
+              on={draft.advanced?.auditLogEnabled ?? true}
+              onChange={(v) => merge("advanced", { auditLogEnabled: v })}
             />
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                label="Min Supported Version"
-                value={(draft.advanced?.minSupportedVersion as string) ?? ""}
-                onChange={(v) => merge("advanced", { minSupportedVersion: v })}
-              />
-              <div className="flex items-end">
-                <Toggle
-                  label="Force update"
-                  on={(draft.advanced?.forceUpdate as boolean) ?? false}
-                  onChange={(v) => merge("advanced", { forceUpdate: v })}
-                />
-              </div>
-            </div>
+            <NumField
+              label="API rate limit (requests/min)"
+              value={draft.advanced?.apiRateLimit as number | undefined}
+              onChange={(v) => merge("advanced", { apiRateLimit: v })}
+            />
           </div>
         )}
 
