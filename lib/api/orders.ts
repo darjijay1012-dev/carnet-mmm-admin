@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { ApiEnvelope, get, getPaged, patch, post, postDownload } from "./client";
+import { ApiEnvelope, api, get, getPaged, patch, post, postDownload } from "./client";
 
 export const ADMIN_ORDER_STATUSES = [
   "Placed",
@@ -38,6 +38,9 @@ export interface AdminOrderListRow {
   status: AdminOrderStatus;
   date: string;
   awb?: string | null;
+  courier?: string | null;
+  courierLabel?: string | null;
+  trackingUrl?: string | null;
   agent?: string | null;
   zone?: string | null;
 }
@@ -62,6 +65,9 @@ export interface AdminOrderDetail extends AdminOrderListRow {
   items: AdminOrderItemLine[];
   timeline: AdminOrderTimelineStep[];
   internalNote?: string | null;
+  /** False before confirmation and for cancelled orders. */
+  invoiceAvailable?: boolean;
+  invoiceNumber?: string | null;
 }
 
 export interface OrdersListArgs {
@@ -105,6 +111,7 @@ export function useAdminOrderDetail(id: string | null) {
 export interface UpdateOrderStatusInput {
   status: AdminOrderStatus;
   awb?: string;
+  courier?: string;
   agent?: string;
   note?: string;
 }
@@ -179,3 +186,79 @@ export async function exportOrders(filters: Omit<OrdersListArgs, "page" | "limit
   await postDownload("/admin/orders/export", filters, filename);
 }
 export type { ApiEnvelope };
+
+// ---------------------------------------------------------------------------
+// Invoice
+// ---------------------------------------------------------------------------
+
+/** Error bodies come back as Blobs when responseType is blob; read the message. */
+async function blobErrorMessage(err: unknown, fallback: string): Promise<string> {
+  const data = (err as { response?: { data?: unknown } })?.response?.data;
+  if (data instanceof Blob) {
+    try {
+      const parsed = JSON.parse(await data.text());
+      return parsed?.error?.message ?? fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  return (err as Error)?.message || fallback;
+}
+
+async function fetchInvoice(id: string, path: string): Promise<Blob> {
+  try {
+    const resp = await api().get(`/admin/orders/${encodeURIComponent(id)}${path}`, {
+      responseType: "blob",
+      timeout: 60_000,
+    });
+    return resp.data as Blob;
+  } catch (err) {
+    throw new Error(await blobErrorMessage(err, "Could not load the invoice"));
+  }
+}
+
+/** Download the tax invoice PDF. */
+export async function downloadOrderInvoice(id: string, invoiceNumber?: string | null) {
+  const blob = await fetchInvoice(id, "/invoice");
+  const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${(invoiceNumber ?? `invoice-${id}`).replace(/\//g, "-")}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/**
+ * Open the HTML invoice in a new tab (print / save as PDF from there).
+ * The tab is opened synchronously so popup blockers treat it as user-initiated.
+ */
+export async function previewOrderInvoice(id: string) {
+  const tab = window.open("", "_blank");
+  try {
+    const blob = await fetchInvoice(id, "/invoice/preview");
+    const url = URL.createObjectURL(new Blob([blob], { type: "text/html" }));
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+  } catch (err) {
+    tab?.close();
+    throw err;
+  }
+}
+
+export interface EmailInvoiceInput {
+  /** Omit to send to the customer's account email. */
+  to?: string;
+  message?: string;
+}
+
+export function useEmailOrderInvoice(id: string) {
+  return useMutation({
+    mutationFn: (input: EmailInvoiceInput) =>
+      post<{ sent: boolean; to: string; invoiceNumber: string }>(
+        `/admin/orders/${encodeURIComponent(id)}/invoice/email`,
+        input,
+      ),
+  });
+}

@@ -24,19 +24,23 @@ const STATUS_TABS: { v: ReturnStatus | "all"; label: string }[] = [
   { v: "all", label: "All" },
   { v: "requested", label: "Pending" },
   { v: "approved", label: "Approved" },
-  { v: "rejected", label: "Rejected" },
-  { v: "picked_up", label: "Picked Up" },
+  { v: "received", label: "Refund Initiated" },
   { v: "refunded", label: "Refunded" },
+  { v: "rejected", label: "Rejected" },
 ];
 
+/** StatusChip palette keys for each return state. */
 function statusChipLabel(s: ReturnStatus) {
-  return {
-    requested: "Pending",
-    approved: "Approved",
-    rejected: "Rejected",
-    picked_up: "Dispatched",
-    refunded: "Delivered",
-  }[s];
+  return (
+    {
+      requested: "Pending",
+      approved: "Approved",
+      picked: "Dispatched",
+      received: "Confirmed",
+      refunded: "Refunded",
+      rejected: "Rejected",
+    }[s] ?? "Pending"
+  );
 }
 
 /** Asks for a refund amount, defaulting to the row's expected amount. */
@@ -85,17 +89,31 @@ function ActionButtons({ row }: { row: AdminReturnRow }) {
   const onRefund = () => {
     const amount = askAmount(row);
     if (amount == null) return;
-    wrap("refund initiated", () => refund.mutateAsync({ amount }));
+    // A COD order has no online payment to reverse: the admin pays the
+    // customer by UPI/bank and records it here as a manual refund.
+    const isCod = row.paymentMethod === "cod";
+    if (
+      isCod &&
+      !window.confirm(
+        "This was a Cash on Delivery order. Refund the customer by UPI/bank transfer, then press OK to record it as a manual refund.",
+      )
+    ) {
+      return;
+    }
+    wrap("refund initiated", () =>
+      refund.mutateAsync({
+        amount,
+        method: isCod ? "manual" : "razorpay",
+        idempotencyKey: `ret-${row.id}-${Math.round(amount * 100)}`,
+      }),
+    );
   };
   const onComplete = () => wrap("completed", () => complete.mutateAsync());
 
-  // Normalize so we tolerate either the backend's display labels
-  // ("Pending", "Refund Initiated") or the lowercase codes.
-  const s = row.status.toLowerCase();
-  const isPending = s === "requested" || s === "pending";
-  const isApproved = s === "approved";
-  const isRefunding =
-    s === "picked_up" || s === "refunded" || s === "refund initiated";
+  const s = row.status;
+  const isPending = s === "requested";
+  const isApproved = s === "approved" || s === "picked";
+  const isRefunding = s === "received";
 
   if (busy) {
     return <Loader2 className="w-4 h-4 animate-spin text-text-tertiary" />;
@@ -209,7 +227,11 @@ export default function ReturnsPage() {
     {
       accessorKey: "status",
       header: "Status",
-      cell: ({ row }) => <StatusChip status={statusChipLabel(row.original.status)} />,
+      cell: ({ row }) => (
+        <span title={row.original.statusLabel}>
+          <StatusChip status={statusChipLabel(row.original.status)} />
+        </span>
+      ),
     },
     {
       id: "actions",
