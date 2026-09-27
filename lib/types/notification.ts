@@ -9,7 +9,10 @@ export interface PushNotification {
   target: NotificationTarget;
   targetLabel: string;
   sentAt: string;
+  reachableRecipients: number;
+  attemptedTokenCount: number;
   deliveredCount: number;
   openCount: number;
   totalRecipients: number;
+  failureReason?: string | null;
 }

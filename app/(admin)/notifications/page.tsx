@@ -2,7 +2,14 @@
 
 import { useState } from "react";
 import {
-  Send, Clock, Users, MapPin, UserMinus, Phone, Loader2, BarChart3,
+  Send,
+  Clock,
+  Users,
+  MapPin,
+  UserMinus,
+  Phone,
+  Loader2,
+  BarChart3,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -32,28 +39,52 @@ function StatsPanel({ id }: { id: string }) {
   if (!stats.data) return null;
   const s = stats.data;
   return (
-    <div className="bg-surface-variant rounded-input p-3 mt-2 grid grid-cols-4 gap-3 text-xs">
+    <div className="bg-surface-variant rounded-input p-3 mt-2 grid grid-cols-5 gap-3 text-xs">
       <div>
-        <p className="text-text-tertiary">Recipients</p>
-        <p className="text-text-primary font-semibold mt-0.5">{s.totalRecipients}</p>
+        <p className="text-text-tertiary">Targeted users</p>
+        <p className="text-text-primary font-semibold mt-0.5">
+          {s.totalRecipients}
+        </p>
       </div>
       <div>
-        <p className="text-text-tertiary">Delivered</p>
+        <p className="text-text-tertiary">Registered devices</p>
+        <p className="text-text-primary font-semibold mt-0.5">
+          {s.reachableRecipients}
+        </p>
+      </div>
+      <div>
+        <p className="text-text-tertiary">FCM accepted</p>
         <p className="text-text-primary font-semibold mt-0.5">
           {s.deliveredCount}{" "}
-          <span className="text-text-tertiary font-normal">({s.deliveryRate}%)</span>
+          <span className="text-text-tertiary font-normal">
+            ({s.deliveryRate}%)
+          </span>
         </p>
       </div>
       <div>
         <p className="text-text-tertiary">Opened</p>
         <p className="text-text-primary font-semibold mt-0.5">
-          {s.openCount} <span className="text-text-tertiary font-normal">({s.openRate}%)</span>
+          {s.openCount}{" "}
+          <span className="text-text-tertiary font-normal">
+            ({s.openRate}%)
+          </span>
         </p>
       </div>
       <div>
         <p className="text-text-tertiary">Failed</p>
-        <p className="text-text-primary font-semibold mt-0.5">{s.failedCount}</p>
+        <p className="text-text-primary font-semibold mt-0.5">
+          {s.failedCount}
+        </p>
       </div>
+      <div>
+        <p className="text-text-tertiary">Tokens attempted</p>
+        <p className="text-text-primary font-semibold mt-0.5">
+          {s.attemptedTokenCount}
+        </p>
+      </div>
+      {s.failureReason && (
+        <p className="col-span-5 text-error">{s.failureReason}</p>
+      )}
     </div>
   );
 }
@@ -128,7 +159,15 @@ export default function NotificationsPage() {
           targetPhone: target === "single" ? phone.trim() : undefined,
           sendNow: true,
         });
-        toast.success(`Sent to ${result.totalRecipients} recipients`);
+        if (result.status === "failed") {
+          toast.error(
+            result.failureReason ?? "FCM did not accept this notification",
+          );
+        } else {
+          toast.success(
+            `Accepted by FCM for ${result.deliveredCount}/${result.attemptedTokenCount} device(s)`,
+          );
+        }
       }
       reset();
       setTab("history");
@@ -137,7 +176,11 @@ export default function NotificationsPage() {
     }
   };
 
-  const TARGETS: { v: NotificationTarget; label: string; icon: React.ElementType }[] = [
+  const TARGETS: {
+    v: NotificationTarget;
+    label: string;
+    icon: React.ElementType;
+  }[] = [
     { v: "all", label: "All users", icon: Users },
     { v: "city", label: "By city", icon: MapPin },
     { v: "inactive", label: "Inactive 30+ days", icon: UserMinus },
@@ -152,7 +195,9 @@ export default function NotificationsPage() {
             key={t}
             onClick={() => setTab(t)}
             className={`px-4 py-2 rounded-pill text-sm font-medium transition-colors ${
-              tab === t ? "bg-primary text-white" : "bg-surface text-text-primary border border-divider"
+              tab === t
+                ? "bg-primary text-white"
+                : "bg-surface text-text-primary border border-divider"
             }`}
           >
             {t === "compose" ? "Compose" : "History"}
@@ -163,7 +208,9 @@ export default function NotificationsPage() {
       {tab === "compose" ? (
         <div className="grid grid-cols-3 gap-4">
           <div className="col-span-2 bg-surface rounded-card shadow-card p-5 space-y-4">
-            <h3 className="text-text-primary font-semibold text-base">Compose</h3>
+            <h3 className="text-text-primary font-semibold text-base">
+              Compose
+            </h3>
             <div>
               <label className="block text-xs font-medium text-text-secondary mb-1.5">
                 Title <span className="text-error">*</span>
@@ -188,7 +235,9 @@ export default function NotificationsPage() {
                 placeholder="Push notification body — keep it punchy"
                 className="bg-surface-variant border border-divider rounded-input p-3 text-sm w-full focus:outline-none focus:border-primary resize-none"
               />
-              <p className="text-[11px] text-text-tertiary mt-1 text-right">{body.length}/500</p>
+              <p className="text-[11px] text-text-tertiary mt-1 text-right">
+                {body.length}/500
+              </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -216,7 +265,9 @@ export default function NotificationsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-text-secondary mb-2">Audience</label>
+              <label className="block text-xs font-medium text-text-secondary mb-2">
+                Audience
+              </label>
               <div className="grid grid-cols-4 gap-2">
                 {TARGETS.map(({ v, label, icon: Icon }) => (
                   <button
@@ -229,7 +280,9 @@ export default function NotificationsPage() {
                     }`}
                   >
                     <Icon className="w-4 h-4" />
-                    <span className="text-xs font-medium text-center">{label}</span>
+                    <span className="text-xs font-medium text-center">
+                      {label}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -259,7 +312,9 @@ export default function NotificationsPage() {
                   onChange={(e) => setScheduleEnabled(e.target.checked)}
                   className="accent-accent"
                 />
-                <span className="text-sm text-text-primary">Schedule for later</span>
+                <span className="text-sm text-text-primary">
+                  Schedule for later
+                </span>
               </label>
               {scheduleEnabled && (
                 <input
@@ -283,14 +338,18 @@ export default function NotificationsPage() {
                 disabled={send.isPending || schedule.isPending}
                 className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 flex items-center gap-2 disabled:opacity-60"
               >
-                {scheduleEnabled ? <Clock className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+                {scheduleEnabled ? (
+                  <Clock className="w-4 h-4" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
                 {scheduleEnabled
                   ? schedule.isPending
                     ? "Scheduling…"
                     : "Schedule"
                   : send.isPending
-                  ? "Sending…"
-                  : "Send Now"}
+                    ? "Sending…"
+                    : "Send Now"}
               </button>
             </div>
           </div>
@@ -309,22 +368,30 @@ export default function NotificationsPage() {
                     {audience.data.count.toLocaleString("en-IN")}
                   </p>
                   <p className="text-xs text-text-tertiary mt-1">
-                    will receive this notification
+                    matching users · {audience.data.reachableRecipients} have a
+                    registered device
                   </p>
                 </>
               ) : (
-                <p className="text-sm text-text-tertiary">Fill audience details</p>
+                <p className="text-sm text-text-tertiary">
+                  Fill audience details
+                </p>
               )}
             </div>
             <div className="text-xs text-text-tertiary mt-2">
-              Calls <span className="font-mono">/v1/admin/notifications/audience-count</span> live as
-              you change targeting.
+              Calls{" "}
+              <span className="font-mono">
+                /v1/admin/notifications/audience-count
+              </span>{" "}
+              live as you change targeting.
             </div>
           </div>
         </div>
       ) : (
         <div className="bg-surface rounded-card shadow-card p-5">
-          <h3 className="text-text-primary font-semibold text-base mb-4">History</h3>
+          <h3 className="text-text-primary font-semibold text-base mb-4">
+            History
+          </h3>
           {history.isLoading && historyRows.length === 0 ? (
             <div className="py-12 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" /> Loading history…
@@ -345,20 +412,24 @@ export default function NotificationsPage() {
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="text-text-primary font-semibold text-sm">{n.title}</p>
+                        <p className="text-text-primary font-semibold text-sm">
+                          {n.title}
+                        </p>
                         <StatusChip
                           status={
-                            n.status === "sent"
+                            n.status === "sent" && n.deliveredCount > 0
                               ? "Delivered"
                               : n.status === "scheduled"
-                              ? "Pending"
-                              : n.status === "cancelled"
-                              ? "Cancelled"
-                              : "Failed"
+                                ? "Pending"
+                                : n.status === "cancelled"
+                                  ? "Cancelled"
+                                  : "Failed"
                           }
                         />
                       </div>
-                      <p className="text-xs text-text-secondary mt-1 line-clamp-2">{n.body}</p>
+                      <p className="text-xs text-text-secondary mt-1 line-clamp-2">
+                        {n.body}
+                      </p>
                       <div className="flex items-center gap-3 mt-2 text-[11px] text-text-tertiary">
                         <span>{n.targetLabel}</span>
                         {n.sentAt && <span>Sent {formatDate(n.sentAt)}</span>}
@@ -368,7 +439,9 @@ export default function NotificationsPage() {
                       </div>
                     </div>
                     <button
-                      onClick={() => setExpandedId(expandedId === n.id ? null : n.id)}
+                      onClick={() =>
+                        setExpandedId(expandedId === n.id ? null : n.id)
+                      }
                       className="border border-divider text-text-secondary text-xs rounded-button h-8 px-3 hover:bg-surface-variant flex items-center gap-1 flex-shrink-0"
                     >
                       <BarChart3 className="w-3.5 h-3.5" />

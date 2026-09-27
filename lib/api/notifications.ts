@@ -20,8 +20,11 @@ export interface PushNotificationRow {
   targetCities?: string[];
   targetPhone?: string | null;
   totalRecipients: number;
+  reachableRecipients: number;
+  attemptedTokenCount: number;
   deliveredCount: number;
   openCount: number;
+  failureReason?: string | null;
   status: "scheduled" | "sending" | "sent" | "cancelled" | "failed";
   sentAt?: string | null;
   scheduledAt?: string | null;
@@ -34,9 +37,12 @@ export interface NotificationStats {
   target: NotificationTarget;
   targetLabel: string;
   totalRecipients: number;
+  reachableRecipients: number;
+  attemptedTokenCount: number;
   deliveredCount: number;
   openCount: number;
   failedCount: number;
+  failureReason?: string | null;
   deliveryRate: number;
   openRate: number;
   status: PushNotificationRow["status"];
@@ -80,9 +86,12 @@ export function useAudienceCount(args: {
   return useQuery({
     queryKey: ["admin", "notifications", "audience-count", args],
     queryFn: () =>
-      get<{ count: number }>("/admin/notifications/audience-count", {
-        params,
-      }),
+      get<{ count: number; reachableRecipients: number }>(
+        "/admin/notifications/audience-count",
+        {
+          params,
+        },
+      ),
     enabled:
       args.target === "all" ||
       args.target === "inactive" ||
@@ -115,7 +124,10 @@ export function useScheduleNotification() {
   });
 }
 
-export function useNotificationHistory(args: { page?: number; limit?: number }) {
+export function useNotificationHistory(args: {
+  page?: number;
+  limit?: number;
+}) {
   return useQuery({
     queryKey: ["admin", "notifications", "history", args],
     queryFn: () =>
@@ -162,7 +174,8 @@ export function useCancelScheduledNotification() {
  * push history above. Backed by the backend scheduler / cron jobs.    *
  * ----------------------------------------------------------------- */
 
-export type AdminFeedType = "order" | "low_stock" | "return" | "payment" | "push" | "system";
+export type AdminFeedType =
+  "order" | "low_stock" | "return" | "payment" | "push" | "system";
 
 export interface AdminFeedItem {
   id: string;
@@ -175,7 +188,9 @@ export interface AdminFeedItem {
   createdAt: string;
 }
 
-export function useNotificationFeed(args: { limit?: number; unread?: boolean } = {}) {
+export function useNotificationFeed(
+  args: { limit?: number; unread?: boolean } = {},
+) {
   const params: Record<string, string> = {};
   if (args.limit) params.limit = String(args.limit);
   if (args.unread) params.unread = "true";
@@ -190,7 +205,8 @@ export function useNotificationFeed(args: { limit?: number; unread?: boolean } =
 export function useNotificationFeedUnreadCount() {
   return useQuery({
     queryKey: ["admin", "notifications", "feed", "unread-count"],
-    queryFn: () => get<{ count: number }>("/admin/notifications/feed/unread-count"),
+    queryFn: () =>
+      get<{ count: number }>("/admin/notifications/feed/unread-count"),
     refetchInterval: 30_000,
   });
 }
@@ -208,7 +224,8 @@ export function useMarkFeedRead() {
 export function useMarkAllFeedRead() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => post<{ updated: number }>("/admin/notifications/feed/read-all"),
+    mutationFn: () =>
+      post<{ updated: number }>("/admin/notifications/feed/read-all"),
     onSuccess: () =>
       qc.invalidateQueries({ queryKey: ["admin", "notifications", "feed"] }),
   });
