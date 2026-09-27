@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 
 import {
   AdminSettings,
+  DeliveryChargeMode,
   IntegrationStatus,
   PaymentMode,
   SettingsSection,
@@ -54,7 +55,12 @@ const TAB_FIELDS: Record<Tab, { section: SettingsSection; keys: string[] }[]> = 
     {
       section: "shipping",
       keys: [
+        "chargeMode",
         "deliveryFee",
+        "ratePerKgInState",
+        "ratePerKgOutOfState",
+        "weightSlabKg",
+        "defaultProductWeightKg",
         "freeShippingThreshold",
         "shiprocketEnabled",
         "shiprocketEmail",
@@ -73,7 +79,7 @@ const TAB_FIELDS: Record<Tab, { section: SettingsSection; keys: string[] }[]> = 
     },
   ],
   notifications: [{ section: "notifications", keys: ["orderConfirmationEmail", "lowStockAlertEmail"] }],
-  tax: [{ section: "tax", keys: ["gstEnabled", "gstNumber", "defaultGstRate"] }],
+  tax: [{ section: "tax", keys: ["gstEnabled", "gstNumber", "defaultGstRate", "homeState"] }],
   advanced: [
     { section: "general", keys: ["maintenanceMode", "maintenanceMessage"] },
     { section: "advanced", keys: ["auditLogEnabled", "apiRateLimit"] },
@@ -87,6 +93,55 @@ const PAYMENT_MODES: { v: PaymentMode; label: string; help: string }[] = [
 ];
 
 const GST_RATES = [0, 5, 12, 18, 28];
+
+const DELIVERY_MODES: { v: DeliveryChargeMode; label: string; help: string }[] = [
+  {
+    v: "weight",
+    label: "By weight and state",
+    help: "Order weight (product weight × qty) × the per-kg rate for the customer's state.",
+  },
+  { v: "flat", label: "Flat fee", help: "The same fee on every order, whatever the weight or state." },
+];
+
+/** Mirrors storeSettings.priceDelivery on the backend. */
+function chargeFor(shipping: AdminSettings["shipping"], weightKg: number, inState: boolean) {
+  const slab = shipping?.weightSlabKg ?? 0.5;
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const chargeable = slab > 0 ? r3(Math.max(1, Math.ceil(r3(weightKg / slab))) * slab) : weightKg;
+  const rate = (inState ? shipping?.ratePerKgInState : shipping?.ratePerKgOutOfState) ?? 0;
+  return { chargeable, fee: Math.round(chargeable * rate) };
+}
+
+function DeliveryExample({ shipping, homeState }: { shipping: AdminSettings["shipping"]; homeState: string }) {
+  const rows = [1.2, 10, 20].map((kg) => ({ kg, inS: chargeFor(shipping, kg, true), outS: chargeFor(shipping, kg, false) }));
+  return (
+    <div className="rounded-card border border-divider bg-surface-variant px-3.5 py-2.5">
+      <p className="text-[11px] uppercase tracking-wide text-text-tertiary font-medium mb-1.5">
+        What the customer pays (below the free-delivery threshold)
+      </p>
+      <table className="w-full text-[12.5px]">
+        <thead>
+          <tr className="text-text-tertiary text-left">
+            <th className="font-medium py-0.5">Order weight</th>
+            <th className="font-medium py-0.5">Charged as</th>
+            <th className="font-medium py-0.5 text-right">Within {homeState}</th>
+            <th className="font-medium py-0.5 text-right">Outside {homeState}</th>
+          </tr>
+        </thead>
+        <tbody className="text-text-primary">
+          {rows.map((r) => (
+            <tr key={r.kg}>
+              <td className="py-0.5">{r.kg} kg</td>
+              <td className="py-0.5">{r.inS.chargeable} kg</td>
+              <td className="py-0.5 text-right">{inr(r.inS.fee)}</td>
+              <td className="py-0.5 text-right">{inr(r.outS.fee)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 const SHIPMENT_TRIGGERS: { v: ShipmentTrigger; label: string; help: string }[] = [
   {
@@ -207,6 +262,7 @@ function NumField({
   hint,
   disabled,
   min = 0,
+  step,
 }: {
   label: string;
   value: number | undefined;
@@ -214,6 +270,7 @@ function NumField({
   hint?: React.ReactNode;
   disabled?: boolean;
   min?: number;
+  step?: number;
 }) {
   const [text, setText] = useState(value != null ? String(value) : "");
   useEffect(() => {
@@ -225,8 +282,9 @@ function NumField({
       <Label>{label}</Label>
       <input
         type="number"
-        inputMode="numeric"
+        inputMode={step && step < 1 ? "decimal" : "numeric"}
         min={min}
+        step={step}
         value={text}
         disabled={disabled}
         onChange={(e) => {
@@ -312,6 +370,8 @@ export default function SettingsPage() {
   const saved: AdminSettings = useMemo(() => settings.data ?? {}, [settings.data]);
   const integrations: IntegrationStatus | undefined = settings.data?.integrations;
   const [draft, setDraft] = useState<AdminSettings>({});
+  // Labels the in-state / out-of-state delivery rates.
+  const homeState = (draft.tax?.homeState ?? saved.tax?.homeState ?? "").trim() || "Gujarat";
   const shiprocketConnected = integrations?.shiprocket.configured ?? false;
   const pickups = useShiprocketPickupLocations(tab === "shipping" && shiprocketConnected);
 
@@ -641,20 +701,81 @@ export default function SettingsPage() {
 
         {tab === "shipping" && (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <Label>Delivery charge to customer</Label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {DELIVERY_MODES.map((m) => {
+                  const active = (draft.shipping?.chargeMode ?? "weight") === m.v;
+                  return (
+                    <button
+                      key={m.v}
+                      type="button"
+                      onClick={() => merge("shipping", { chargeMode: m.v })}
+                      className={`text-left rounded-card border p-3 transition-colors ${
+                        active ? "border-accent bg-accent/5" : "border-divider bg-surface-variant hover:border-text-tertiary"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <span
+                          className={`w-3.5 h-3.5 rounded-full border-2 flex-shrink-0 ${
+                            active ? "border-accent bg-accent" : "border-divider"
+                          }`}
+                        />
+                        <span className="text-sm font-semibold text-text-primary">{m.label}</span>
+                      </div>
+                      <p className="text-[11.5px] text-text-tertiary leading-snug">{m.help}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {(draft.shipping?.chargeMode ?? "weight") === "weight" ? (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <NumField
+                    label={`Rate per kg — within ${homeState} (₹)`}
+                    value={draft.shipping?.ratePerKgInState}
+                    onChange={(v) => merge("shipping", { ratePerKgInState: v })}
+                    hint={`Delivery addresses in ${homeState}.`}
+                  />
+                  <NumField
+                    label={`Rate per kg — outside ${homeState} (₹)`}
+                    value={draft.shipping?.ratePerKgOutOfState}
+                    onChange={(v) => merge("shipping", { ratePerKgOutOfState: v })}
+                    hint="Every other state."
+                  />
+                  <NumField
+                    label="Round weight up to (kg)"
+                    step={0.1}
+                    value={draft.shipping?.weightSlabKg}
+                    onChange={(v) => merge("shipping", { weightSlabKg: v })}
+                    hint="Couriers bill in slabs: with 0.5, a 1.2 kg order is charged as 1.5 kg. 0 = exact weight."
+                  />
+                  <NumField
+                    label="Default product weight (kg)"
+                    step={0.1}
+                    value={draft.shipping?.defaultProductWeightKg}
+                    onChange={(v) => merge("shipping", { defaultProductWeightKg: v })}
+                    hint="Used for products whose weight hasn't been entered."
+                  />
+                </div>
+                <DeliveryExample shipping={draft.shipping} homeState={homeState} />
+              </>
+            ) : (
               <NumField
                 label="Delivery Fee (₹)"
                 value={draft.shipping?.deliveryFee}
                 onChange={(v) => merge("shipping", { deliveryFee: v })}
-                hint="Charged on orders below the free-delivery threshold."
+                hint="Same fee on every order below the free-delivery threshold, whatever the weight or state."
               />
-              <NumField
-                label="Free Delivery Above (₹)"
-                value={draft.shipping?.freeShippingThreshold}
-                onChange={(v) => merge("shipping", { freeShippingThreshold: v })}
-                hint="Orders at or above this subtotal ship free. 0 = every order ships free."
-              />
-            </div>
+            )}
+            <NumField
+              label="Free Delivery Above (₹)"
+              value={draft.shipping?.freeShippingThreshold}
+              onChange={(v) => merge("shipping", { freeShippingThreshold: v })}
+              hint="Orders at or above this subtotal ship free. 0 = no free delivery."
+            />
 
             <div className="pt-3 border-t border-divider">
               <p className="text-sm font-semibold text-text-primary">Shiprocket</p>
@@ -936,6 +1057,13 @@ export default function SettingsPage() {
             {draft.tax?.gstEnabled !== false && !draft.tax?.gstNumber && (
               <Warning>No GSTIN set — invoices will be issued as a plain INVOICE until you add one.</Warning>
             )}
+            <Field
+              label="Home state"
+              value={draft.tax?.homeState ?? ""}
+              onChange={(v) => merge("tax", { homeState: v })}
+              placeholder="Gujarat"
+              hint="The state your GSTIN is registered in. Orders delivered here show CGST + SGST; every other state shows IGST at the same total rate. Also picks the in-state delivery rate."
+            />
             <div>
               <Label>Default GST Rate</Label>
               <select

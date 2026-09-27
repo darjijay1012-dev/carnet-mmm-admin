@@ -1,171 +1,55 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
-import { CheckCircle, XCircle, RefreshCw, Loader2 } from "lucide-react";
-import toast from "react-hot-toast";
+import { Loader2 } from "lucide-react";
 
 import { SearchInput } from "@/components/shared/search-input";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusChip } from "@/components/shared/status-chip";
-import {
-  AdminReturnRow,
-  ReturnStatus,
-  useAdminReturns,
-  useApproveReturn,
-  useCompleteReturn,
-  useRefundReturn,
-  useRejectReturn,
-} from "@/lib/api/returns";
+import { ReturnDetailModal } from "@/components/features/returns/return-detail-modal";
+import { AdminReturnRow, ReturnStatus, useAdminReturns } from "@/lib/api/returns";
 import { formatDate } from "@/lib/utils/date";
 import { formatINR } from "@/lib/utils/currency";
 
 const STATUS_TABS: { v: ReturnStatus | "all"; label: string }[] = [
   { v: "all", label: "All" },
   { v: "requested", label: "Pending" },
-  { v: "approved", label: "Approved" },
+  { v: "approved", label: "Approved / Pickup" },
+  { v: "picked", label: "Picked Up" },
+  { v: "item_received", label: "Item Received" },
   { v: "received", label: "Refund Initiated" },
   { v: "refunded", label: "Refunded" },
   { v: "rejected", label: "Rejected" },
 ];
 
-/** StatusChip palette keys for each return state. */
-function statusChipLabel(s: ReturnStatus) {
-  return (
-    {
-      requested: "Pending",
-      approved: "Approved",
-      picked: "Dispatched",
-      received: "Confirmed",
-      refunded: "Refunded",
-      rejected: "Rejected",
-    }[s] ?? "Pending"
-  );
+/** What needs doing next, shown in the row so the list works as a to-do list. */
+function nextStep(r: AdminReturnRow): string | null {
+  if (r.status === "requested") return "Review";
+  if (r.status === "approved" && !r.pickup?.awb) return "Arrange pickup";
+  if (r.status === "item_received") return "Refund";
+  if (r.refund?.status === "failed") return "Refund failed";
+  return null;
 }
 
-/** Asks for a refund amount, defaulting to the row's expected amount. */
-function askAmount(row: AdminReturnRow): number | null {
-  const fallback = row.refundAmount != null ? String(row.refundAmount) : "";
-  const raw = window.prompt("Refund amount (₹)", fallback);
-  if (raw == null) return null; // cancelled
-  const amount = Number(raw);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    toast.error("Enter a valid amount greater than 0");
-    return null;
-  }
-  return amount;
-}
-
-function ActionButtons({ row }: { row: AdminReturnRow }) {
-  const approve = useApproveReturn(row.id);
-  const reject = useRejectReturn(row.id);
-  const refund = useRefundReturn(row.id);
-  const complete = useCompleteReturn(row.id);
-  const busy =
-    approve.isPending ||
-    reject.isPending ||
-    refund.isPending ||
-    complete.isPending;
-
-  const wrap = async (label: string, fn: () => Promise<unknown>) => {
-    try {
-      await fn();
-      toast.success(`Return ${label}`);
-    } catch (err) {
-      toast.error((err as Error).message || "Failed");
-    }
-  };
-
-  const onApprove = () => {
-    const refundAmount = askAmount(row);
-    if (refundAmount == null) return;
-    wrap("approved", () => approve.mutateAsync({ refundAmount }));
-  };
-  const onReject = () => {
-    const reason = window.prompt("Reason for rejecting this return?");
-    if (reason == null || !reason.trim()) return;
-    wrap("rejected", () => reject.mutateAsync({ reason: reason.trim() }));
-  };
-  const onRefund = () => {
-    const amount = askAmount(row);
-    if (amount == null) return;
-    // A COD order has no online payment to reverse: the admin pays the
-    // customer by UPI/bank and records it here as a manual refund.
-    const isCod = row.paymentMethod === "cod";
-    if (
-      isCod &&
-      !window.confirm(
-        "This was a Cash on Delivery order. Refund the customer by UPI/bank transfer, then press OK to record it as a manual refund.",
-      )
-    ) {
-      return;
-    }
-    wrap("refund initiated", () =>
-      refund.mutateAsync({
-        amount,
-        method: isCod ? "manual" : "razorpay",
-        idempotencyKey: `ret-${row.id}-${Math.round(amount * 100)}`,
-      }),
-    );
-  };
-  const onComplete = () => wrap("completed", () => complete.mutateAsync());
-
-  const s = row.status;
-  const isPending = s === "requested";
-  const isApproved = s === "approved" || s === "picked";
-  const isRefunding = s === "received";
-
-  if (busy) {
-    return <Loader2 className="w-4 h-4 animate-spin text-text-tertiary" />;
-  }
-  if (!isPending && !isApproved && !isRefunding) return null;
-
-  return (
-    <div className="flex items-center gap-1">
-      {isPending && (
-        <>
-          <button
-            onClick={onApprove}
-            className="p-1.5 rounded text-success hover:bg-success-surface"
-            title="Approve"
-          >
-            <CheckCircle className="w-4 h-4" />
-          </button>
-          <button
-            onClick={onReject}
-            className="p-1.5 rounded text-error hover:bg-error-surface"
-            title="Reject"
-          >
-            <XCircle className="w-4 h-4" />
-          </button>
-        </>
-      )}
-      {isApproved && (
-        <button
-          onClick={onRefund}
-          className="p-1.5 rounded text-primary hover:bg-primary-surface"
-          title="Process refund"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
-      )}
-      {isRefunding && (
-        <button
-          onClick={onComplete}
-          className="p-1.5 rounded text-success hover:bg-success-surface"
-          title="Mark completed"
-        >
-          <CheckCircle className="w-4 h-4" />
-        </button>
-      )}
-    </div>
-  );
-}
-
-export default function ReturnsPage() {
+function ReturnsPageInner() {
+  const router = useRouter();
+  const params = useSearchParams();
   const [status, setStatus] = useState<ReturnStatus | "all">("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [openId, setOpenId] = useState<string | null>(params.get("open"));
+
+  // Deep links from the order page and the notification bell: /returns?open=<id>
+  useEffect(() => {
+    setOpenId(params.get("open"));
+  }, [params]);
+
+  const open = (id: string | null) => {
+    setOpenId(id);
+    router.replace(id ? `/returns?open=${id}` : "/returns", { scroll: false });
+  };
 
   const { data, isLoading } = useAdminReturns({
     status,
@@ -178,66 +62,78 @@ export default function ReturnsPage() {
 
   const columns: ColumnDef<AdminReturnRow>[] = [
     {
-      accessorKey: "id",
-      header: "Return ID",
-      cell: ({ row }) => (
-        <span className="text-text-tertiary text-xs font-mono">{row.original.id}</span>
-      ),
-    },
-    {
       accessorKey: "orderNumber",
       header: "Order",
       cell: ({ row }) => (
-        <span className="text-primary font-semibold text-sm">{row.original.orderNumber}</span>
+        <div>
+          <span className="text-primary font-semibold text-sm">{row.original.orderNumber}</span>
+          <p className="text-text-tertiary text-[11px] font-mono">{row.original.id}</p>
+        </div>
       ),
     },
     {
       accessorKey: "customer",
       header: "Customer",
-      cell: ({ row }) => (
-        <span className="text-text-primary text-sm">{row.original.customer}</span>
-      ),
+      cell: ({ row }) => <span className="text-text-primary text-sm">{row.original.customer}</span>,
     },
     {
       accessorKey: "reason",
       header: "Reason",
-      cell: ({ row }) => (
-        <span className="text-text-secondary text-sm">{row.original.reason}</span>
-      ),
+      cell: ({ row }) => <span className="text-text-secondary text-sm">{row.original.reason}</span>,
     },
     {
-      accessorKey: "refundAmount",
-      header: "Amount",
+      id: "pickup",
+      header: "Return AWB",
       cell: ({ row }) =>
-        row.original.refundAmount != null ? (
-          <span className="text-text-primary font-semibold text-sm">
-            {formatINR(row.original.refundAmount)}
-          </span>
+        row.original.pickup?.awb ? (
+          <div>
+            <span className="text-text-primary font-mono text-xs">{row.original.pickup.awb}</span>
+            <p className="text-text-tertiary text-[11px]">{row.original.pickup.courierLabel}</p>
+          </div>
         ) : (
           <span className="text-text-tertiary text-sm">—</span>
         ),
     },
     {
+      accessorKey: "refundAmount",
+      header: "Refund",
+      cell: ({ row }) => (
+        <div>
+          <span className="text-text-primary font-semibold text-sm">{formatINR(row.original.refundAmount ?? 0)}</span>
+          <p className="text-text-tertiary text-[11px]">{row.original.paymentMethod === "cod" ? "COD · manual" : "Razorpay"}</p>
+        </div>
+      ),
+    },
+    {
       accessorKey: "requestedAt",
       header: "Requested",
-      cell: ({ row }) => (
-        <span className="text-text-secondary text-sm">{formatDate(row.original.requestedAt)}</span>
-      ),
+      cell: ({ row }) => <span className="text-text-secondary text-sm">{formatDate(row.original.requestedAt)}</span>,
     },
     {
       accessorKey: "status",
       header: "Status",
-      cell: ({ row }) => (
-        <span title={row.original.statusLabel}>
-          <StatusChip status={statusChipLabel(row.original.status)} />
-        </span>
-      ),
+      cell: ({ row }) => {
+        const step = nextStep(row.original);
+        return (
+          <div className="flex flex-col items-start gap-1">
+            <StatusChip status={row.original.statusLabel} />
+            {step && <span className="text-[11px] font-medium text-accent-dark">→ {step}</span>}
+          </div>
+        );
+      },
     },
     {
       id: "actions",
       header: "",
       enableSorting: false,
-      cell: ({ row }) => <ActionButtons row={row.original} />,
+      cell: ({ row }) => (
+        <button
+          onClick={() => open(row.original.id)}
+          className="border border-divider text-text-primary text-xs font-medium rounded-button h-8 px-3 hover:bg-surface-variant"
+        >
+          Manage
+        </button>
+      ),
     },
   ];
 
@@ -311,6 +207,17 @@ export default function ReturnsPage() {
           </>
         )}
       </div>
+
+      <ReturnDetailModal id={openId} onClose={() => open(null)} />
     </div>
+  );
+}
+
+export default function ReturnsPage() {
+  // useSearchParams needs a Suspense boundary in the app router.
+  return (
+    <Suspense fallback={null}>
+      <ReturnsPageInner />
+    </Suspense>
   );
 }

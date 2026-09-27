@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import toast from "react-hot-toast";
 
 import { ModalWrapper } from "@/components/shared/modal-wrapper";
@@ -10,31 +11,18 @@ import {
   AdminOrderStatus,
   useUpdateOrderStatus,
 } from "@/lib/api/orders";
-
-/**
- * Must stay in sync with `COURIERS` in the backend's src/services/couriers.js —
- * the API rejects any key not in that registry. The customer-facing tracking
- * link is built from this value, so picking the wrong one sends them to a page
- * that has never heard of their AWB.
- */
-const COURIER_OPTIONS = [
-  { value: "shree_maruti", label: "Shree Maruti Courier" },
-  { value: "shiprocket", label: "Shiprocket" },
-  { value: "delhivery", label: "Delhivery" },
-  { value: "bluedart", label: "Blue Dart" },
-  { value: "dtdc", label: "DTDC" },
-  { value: "india_post", label: "India Post" },
-  { value: "other", label: "Other" },
-] as const;
+import { COURIER_OPTIONS } from "@/lib/couriers";
 
 interface OrderStatusModalProps {
   open: boolean;
   onClose: () => void;
   currentStatus: AdminOrderStatus;
   orderId: string;
+  /** Set while the customer has an open return: the status then belongs to the return flow. */
+  openReturnId?: string | null;
 }
 
-export function OrderStatusModal({ open, onClose, currentStatus, orderId }: OrderStatusModalProps) {
+export function OrderStatusModal({ open, onClose, currentStatus, orderId, openReturnId }: OrderStatusModalProps) {
   const [newStatus, setNewStatus] = useState<AdminOrderStatus>(currentStatus);
   const [awb, setAwb] = useState("");
   const [courier, setCourier] = useState<string>("shree_maruti");
@@ -80,7 +68,7 @@ export function OrderStatusModal({ open, onClose, currentStatus, orderId }: Orde
           </button>
           <button
             onClick={handleSubmit}
-            disabled={update.isPending}
+            disabled={update.isPending || Boolean(openReturnId)}
             className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 transition-colors disabled:opacity-60"
           >
             {update.isPending ? "Updating…" : "Update Status"}
@@ -99,7 +87,19 @@ export function OrderStatusModal({ open, onClose, currentStatus, orderId }: Orde
           <StatusChip status={currentStatus} size="md" />
         </div>
 
-        <div>
+        {openReturnId && (
+          <div className="rounded-card border border-warning/40 bg-warning-surface px-3.5 py-3 text-sm text-text-primary">
+            This order has an open return. The pickup tracking number and the refund are handled on the return,
+            so the customer sees the return parcel instead of the old delivery.
+            <div className="mt-2">
+              <Link href={`/returns?open=${openReturnId}`} className="text-primary font-medium hover:underline">
+                Manage the return →
+              </Link>
+            </div>
+          </div>
+        )}
+
+        <div className={openReturnId ? "hidden" : undefined}>
           <label className="block text-text-secondary text-sm font-medium mb-2">
             New Status <span className="text-error">*</span>
           </label>
@@ -108,11 +108,18 @@ export function OrderStatusModal({ open, onClose, currentStatus, orderId }: Orde
             onChange={(e) => setNewStatus(e.target.value as AdminOrderStatus)}
             className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
           >
-            {ADMIN_ORDER_STATUSES.map((s) => (
+            {ADMIN_ORDER_STATUSES.filter((s) => s !== "Return Requested" || s === currentStatus).map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
         </div>
+
+        {newStatus === "Cancelled" && currentStatus !== "Cancelled" && (
+          <p className="text-text-secondary text-xs -mt-2">
+            Cancelling puts the items back in stock and, for an order paid online, refunds the full amount to the
+            customer&apos;s original payment method through Razorpay.
+          </p>
+        )}
 
         {showAwb && (
           <>

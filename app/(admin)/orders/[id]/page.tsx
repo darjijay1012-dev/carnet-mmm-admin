@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
   ChevronLeft, Package, Phone, Mail, MapPin, Truck, CreditCard,
-  FileText, CheckCircle2, Circle, Clock, Loader2,
+  FileText, CheckCircle2, Circle, Clock, Loader2, RotateCcw,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -74,6 +74,8 @@ export default function OrderDetailPage() {
   }
 
   const currentStepIndex = getStepIndex(order.status);
+  const ret = order.returnRequest;
+  const openReturnId = ret && !["rejected", "refunded"].includes(ret.status) ? ret.id : null;
 
   const handleSaveNote = async () => {
     try {
@@ -286,12 +288,53 @@ export default function OrderDetailPage() {
             )}
           </div>
 
+          {ret && (
+            <div className="bg-surface rounded-card shadow-card p-5">
+              <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 text-text-secondary" />
+                Return
+              </h3>
+              <div className="space-y-2">
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-text-secondary">Status</span>
+                  <StatusChip status={ret.statusLabel === "Return Declined" ? "Rejected" : ret.statusLabel} />
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-text-secondary">Reason</span>
+                  <span className="text-text-primary text-right">{ret.reason}</span>
+                </div>
+                {ret.pickup ? (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-text-secondary">Return AWB</span>
+                    <span className="text-text-primary font-mono text-xs text-right">
+                      {ret.pickup.awb}
+                      {ret.pickup.courierLabel ? ` · ${ret.pickup.courierLabel}` : ""}
+                    </span>
+                  </div>
+                ) : (
+                  openReturnId && <p className="text-text-tertiary text-xs">No return pickup booked yet.</p>
+                )}
+                <Link
+                  href={`/returns?open=${ret.id}`}
+                  className="block text-center border border-primary text-primary font-medium text-sm rounded-button h-9 leading-9 hover:bg-primary-surface transition-colors"
+                >
+                  Manage return & refund
+                </Link>
+              </div>
+            </div>
+          )}
+
           {order.awb && (
             <div className="bg-surface rounded-card shadow-card p-5">
               <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
                 <Truck className="w-4 h-4 text-text-secondary" />
-                Shipment
+                {ret ? "Delivery shipment" : "Shipment"}
               </h3>
+              {openReturnId && (
+                <p className="text-text-tertiary text-xs mb-2">
+                  Original delivery. Hidden from the customer while the return is open.
+                </p>
+              )}
               <div className="space-y-2">
                 {order.courierLabel && (
                   <div className="flex justify-between text-sm">
@@ -383,6 +426,7 @@ export default function OrderDetailPage() {
         onClose={() => setStatusModalOpen(false)}
         currentStatus={order.status}
         orderId={order.id}
+        openReturnId={openReturnId}
       />
     </div>
   );
