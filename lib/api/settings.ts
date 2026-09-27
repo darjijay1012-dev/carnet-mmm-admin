@@ -16,6 +16,7 @@ import { get, patch, post } from "./client";
  */
 export type PaymentMode = "both" | "cod_only" | "prepaid_only";
 export type ShipmentTrigger = "placed" | "confirmed" | "off";
+export type DeliveryChargeMode = "weight" | "flat";
 
 export interface AdminSettings {
   general?: {
@@ -41,8 +42,18 @@ export interface AdminSettings {
     razorpayEnabled?: boolean;
   };
   shipping?: {
+    chargeMode?: DeliveryChargeMode;
+    /** Flat mode only. */
     deliveryFee?: number;
-    /** 0 means every order ships free. */
+    /** ₹ per chargeable kg, delivery inside tax.homeState. */
+    ratePerKgInState?: number;
+    /** ₹ per chargeable kg, delivery to any other state. */
+    ratePerKgOutOfState?: number;
+    /** Weight is rounded up to a multiple of this. 0 = exact weight. */
+    weightSlabKg?: number;
+    /** Used for products with no weight set. */
+    defaultProductWeightKg?: number;
+    /** 0 means free delivery is off. */
     freeShippingThreshold?: number;
     shiprocketEnabled?: boolean;
     shiprocketEmail?: string;
@@ -71,6 +82,8 @@ export interface AdminSettings {
     gstEnabled?: boolean;
     gstNumber?: string;
     defaultGstRate?: number;
+    /** Registered state: CGST+SGST and the in-state delivery rate apply here. */
+    homeState?: string;
   };
   advanced?: {
     auditLogEnabled?: boolean;

@@ -52,6 +52,10 @@ export default function ProductFormPage() {
   const [salePrice, setSalePrice] = useState(0);
   const [stock, setStock] = useState(0);
   const [lowStockThreshold, setLowStockThreshold] = useState(5);
+  // Text, so decimals like "0.25" can be typed. "" = use the store default.
+  const [weightKg, setWeightKg] = useState("");
+  const [gstRate, setGstRate] = useState<string>("");
+  const [hsnCode, setHsnCode] = useState("");
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
   const [slug, setSlug] = useState("");
@@ -72,6 +76,9 @@ export default function ProductFormPage() {
       setSalePrice(p.salePrice);
       setStock(p.stock);
       setLowStockThreshold(p.lowStockThreshold);
+      setWeightKg(p.weightKg != null ? String(p.weightKg) : "");
+      setGstRate(p.gstRate != null ? String(p.gstRate) : "");
+      setHsnCode(p.hsnCode ?? "");
       setCategory(p.category);
       setSubcategory(p.subcategory ?? "");
       setSlug(p.slug);
@@ -95,6 +102,15 @@ export default function ProductFormPage() {
       toast.error("Fill name, brand, category, MRP and sale price");
       return;
     }
+    const weight = weightKg.trim() === "" ? null : Number(weightKg);
+    if (weight != null && (!Number.isFinite(weight) || weight < 0)) {
+      toast.error("Weight must be a number of kg, e.g. 0.5");
+      return;
+    }
+    if (hsnCode.trim() && !/^(\d{4}|\d{6}|\d{8})$/.test(hsnCode.trim())) {
+      toast.error("HSN code must be 4, 6 or 8 digits");
+      return;
+    }
     const draft: ProductDraft = {
       name: name.trim(),
       brand: brand.trim(),
@@ -107,6 +123,9 @@ export default function ProductFormPage() {
       salePrice,
       stock,
       lowStockThreshold,
+      weightKg: weight,
+      gstRate: gstRate === "" ? null : Number(gstRate),
+      hsnCode: hsnCode.trim() || null,
       status: publishStatus === "Active" && isActive ? "Active" : "Draft",
       featured: isFeatured,
       bestSeller: isBestSeller,
@@ -217,6 +236,56 @@ export default function ProductFormPage() {
                 <span className="text-text-tertiary text-xs">Customer sees this discount badge</span>
               </div>
             )}
+          </div>
+
+          <div className="bg-surface rounded-card shadow-card p-5">
+            <h3 className="text-text-primary font-semibold text-base mb-1">Shipping & Tax</h3>
+            <p className="text-text-tertiary text-xs mb-4">
+              Delivery is charged on the total weight of the order (weight × quantity), at the per-kg rate in Settings →
+              Shipping for the customer&apos;s state.
+            </p>
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <label className={labelCls}>Weight per unit (kg)</label>
+                <input
+                  className={inputCls}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  inputMode="decimal"
+                  placeholder="Store default"
+                  value={weightKg}
+                  onChange={(e) => setWeightKg(e.target.value)}
+                />
+                <p className="text-text-tertiary text-xs mt-1.5">Packed weight. e.g. 0.25 for 250 g.</p>
+              </div>
+              <div>
+                <label className={labelCls}>GST Rate</label>
+                <select
+                  value={gstRate}
+                  onChange={(e) => setGstRate(e.target.value)}
+                  className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
+                >
+                  <option value="">Store default</option>
+                  {[0, 5, 12, 18, 28].map((r) => (
+                    <option key={r} value={r}>{r}%</option>
+                  ))}
+                </select>
+                <p className="text-text-tertiary text-xs mt-1.5">Included in the sale price. Split CGST + SGST in your state, IGST outside.</p>
+              </div>
+              <div>
+                <label className={labelCls}>HSN Code</label>
+                <input
+                  className={inputCls}
+                  inputMode="numeric"
+                  maxLength={8}
+                  placeholder="e.g. 4820"
+                  value={hsnCode}
+                  onChange={(e) => setHsnCode(e.target.value.replace(/\D/g, ""))}
+                />
+                <p className="text-text-tertiary text-xs mt-1.5">Printed on the tax invoice.</p>
+              </div>
+            </div>
           </div>
         </div>
 

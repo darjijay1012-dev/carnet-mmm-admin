@@ -21,6 +21,11 @@ const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   Approved:            { bg: "#E8F5EE", text: "#2D9B4E" },
   Rejected:            { bg: "#FDECEE", text: "#E63946" },
   Flagged:             { bg: "#FFF8E6", text: "#C47E10" },
+  // Return stages
+  "Pickup Scheduled":  { bg: "#EBF0FF", text: "#1C2951" },
+  "Picked Up":         { bg: "#2D4070", text: "#FFFFFF" },
+  "Item Received":     { bg: "#FFF3D6", text: "#E8A020" },
+  "Refund Initiated":  { bg: "#F5F0FF", text: "#7B2FBE" },
 };
 
 interface StatusChipProps {

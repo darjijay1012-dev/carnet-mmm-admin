@@ -80,6 +80,16 @@ export interface AdminOrderDetail extends AdminOrderListRow {
   /** False before confirmation and for cancelled orders. */
   invoiceAvailable?: boolean;
   invoiceNumber?: string | null;
+  paymentStatus?: string | null;
+  /** Latest return on the order. Its pickup AWB is separate from `awb` (the delivery). */
+  returnRequest?: {
+    id: string;
+    status: string;
+    statusLabel: string;
+    reason: string;
+    requestedAt: string;
+    pickup: { awb: string; courierLabel: string | null; trackingUrl: string | null } | null;
+  } | null;
 }
 
 export interface OrdersListArgs {
@@ -156,7 +166,8 @@ export function useCancelAdminOrder(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { reason: string; refund?: boolean }) =>
-      post<{ order: AdminOrderDetail; refundRequested: boolean }>(
+      // A paid online order is refunded in full via Razorpay; `refund` is null otherwise.
+      post<{ order: AdminOrderDetail; refund: { id: string; amount: number; status: string } | null }>(
         `/admin/orders/${id}/cancel`,
         input,
       ),

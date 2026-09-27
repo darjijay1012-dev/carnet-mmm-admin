@@ -27,6 +27,11 @@ export interface AdminProduct {
   salePrice: number;
   stock: number;
   lowStockThreshold: number;
+  /** Per unit, kg. null = the store's default weight (Settings → Shipping). */
+  weightKg: number | null;
+  /** null = the store's default GST rate (Settings → Tax). */
+  gstRate: number | null;
+  hsnCode: string | null;
   status: "Active" | "Draft" | "Out of Stock";
   featured: boolean;
   bestSeller: boolean;
@@ -87,6 +92,9 @@ export interface ProductDraft {
   salePrice: number;
   stock: number;
   lowStockThreshold?: number;
+  weightKg?: number | null;
+  gstRate?: number | null;
+  hsnCode?: string | null;
   status?: "Active" | "Draft";
   featured?: boolean;
   bestSeller?: boolean;
