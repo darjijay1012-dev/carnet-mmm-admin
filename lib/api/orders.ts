@@ -61,10 +61,22 @@ export interface AdminOrderTimelineStep {
   by?: string;
 }
 
+export interface AdminOrderShipment {
+  shiprocketOrderId: string | null;
+  shipmentId: string | null;
+  labelUrl: string | null;
+  pickupScheduledAt: string | null;
+  cancelledAt: string | null;
+  lastSyncedAt: string | null;
+  /** Last Shiprocket error for this order, if the automatic booking failed. */
+  error: string | null;
+}
+
 export interface AdminOrderDetail extends AdminOrderListRow {
   items: AdminOrderItemLine[];
   timeline: AdminOrderTimelineStep[];
   internalNote?: string | null;
+  shipment?: AdminOrderShipment | null;
   /** False before confirmation and for cancelled orders. */
   invoiceAvailable?: boolean;
   invoiceNumber?: string | null;
@@ -260,5 +272,24 @@ export function useEmailOrderInvoice(id: string) {
         `/admin/orders/${encodeURIComponent(id)}/invoice/email`,
         input,
       ),
+  });
+}
+
+export type ShipmentAction = "create" | "pickup" | "label";
+
+/** Book / schedule pickup / fetch the label on Shiprocket for one order. */
+export function useOrderShipmentAction(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (action: ShipmentAction) =>
+      post<{ order: AdminOrderDetail; labelUrl: string | null }>(
+        `/admin/orders/${encodeURIComponent(id)}/shipment`,
+        { action },
+        { timeout: 60_000 },
+      ),
+    onSuccess: (res) => {
+      qc.setQueryData(["admin", "orders", id], res.order);
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+    },
   });
 }

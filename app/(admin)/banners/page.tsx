@@ -19,6 +19,7 @@ import {
 } from "@/lib/api/banners";
 import { uploadImage } from "@/lib/api/uploads";
 import { formatDate } from "@/lib/utils/date";
+import { Switch } from "@/components/shared/switch";
 
 const PLACEMENT_LABEL: Record<BannerPlacement, string> = {
   home_hero: "Home Hero",
@@ -37,19 +38,7 @@ function BannerToggle({ banner }: { banner: AdminBanner }) {
     }
   };
   return (
-    <button
-      onClick={onClick}
-      disabled={update.isPending}
-      className={`relative w-10 h-5 rounded-pill transition-colors ${
-        banner.active ? "bg-accent" : "bg-surface-variant border border-divider"
-      } ${update.isPending ? "opacity-50" : ""}`}
-    >
-      <span
-        className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-          banner.active ? "translate-x-5" : "translate-x-0.5"
-        }`}
-      />
-    </button>
+    <Switch checked={banner.active} onChange={() => onClick()} disabled={update.isPending} label="Banner active" />
   );
 }
 
@@ -257,18 +246,7 @@ function BannerModal({
 
         <label className="flex items-center justify-between cursor-pointer pt-2 border-t border-divider">
           <span className="text-sm font-medium text-text-primary">Active</span>
-          <div
-            onClick={() => setActive(!active)}
-            className={`relative w-10 h-5 rounded-pill transition-colors ${
-              active ? "bg-accent" : "bg-surface-variant border border-divider"
-            }`}
-          >
-            <div
-              className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-                active ? "translate-x-5" : "translate-x-0.5"
-              }`}
-            />
-          </div>
+          <Switch checked={active} onChange={setActive} label="Active" />
         </label>
       </div>
     </ModalWrapper>

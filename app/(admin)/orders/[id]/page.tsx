@@ -13,6 +13,7 @@ import { StatusChip } from "@/components/shared/status-chip";
 import { EmptyState } from "@/components/shared/empty-state";
 import { OrderStatusModal } from "@/components/features/orders/order-status-modal";
 import { InvoiceCard } from "@/components/features/orders/invoice-card";
+import { ShipmentCard } from "@/components/features/orders/shipment-card";
 import {
   AdminOrderStatus,
   useAdminOrderDetail,
@@ -349,6 +350,8 @@ export default function OrderDetailPage() {
               )}
             </div>
           </div>
+
+          <ShipmentCard order={order} orderKey={orderId} />
 
           <InvoiceCard order={order} />
 

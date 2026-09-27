@@ -11,6 +11,7 @@ import {
   useCreateCoupon,
   useUpdateCoupon,
 } from "@/lib/api/coupons";
+import { Switch } from "@/components/shared/switch";
 
 interface CouponModalProps {
   open: boolean;
@@ -222,20 +223,7 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
 
         <div className="flex items-center justify-between pt-2 border-t border-divider">
           <p className="text-text-primary text-sm font-medium">Active immediately</p>
-          <div
-            onClick={() => setActive(!active)}
-            role="switch"
-            aria-checked={active}
-            className={`relative inline-flex items-center w-9 h-5 p-0.5 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
-              active ? "bg-accent" : "bg-surface-variant border border-divider"
-            }`}
-          >
-            <div
-              className={`h-4 w-4 bg-white rounded-full shadow transition-transform ${
-                active ? "translate-x-4" : "translate-x-0"
-              }`}
-            />
-          </div>
+          <Switch checked={active} onChange={setActive} label="Active immediately" />
         </div>
       </div>
     </ModalWrapper>

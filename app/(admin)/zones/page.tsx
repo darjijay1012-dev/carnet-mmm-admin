@@ -17,6 +17,7 @@ import {
   ZoneDraft,
 } from "@/lib/api/zones";
 import { formatINR } from "@/lib/utils/currency";
+import { Switch } from "@/components/shared/switch";
 
 function ZoneToggle({ zone }: { zone: DeliveryZone }) {
   const update = useUpdateZone(zone.id);
@@ -28,19 +29,7 @@ function ZoneToggle({ zone }: { zone: DeliveryZone }) {
     }
   };
   return (
-    <button
-      onClick={onClick}
-      disabled={update.isPending}
-      className={`relative w-10 h-5 rounded-pill transition-colors flex-shrink-0 ${
-        zone.active ? "bg-accent" : "bg-surface-variant border border-divider"
-      } ${update.isPending ? "opacity-50" : ""}`}
-    >
-      <span
-        className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-          zone.active ? "translate-x-5" : "translate-x-0.5"
-        }`}
-      />
-    </button>
+    <Switch checked={zone.active} onChange={() => onClick()} disabled={update.isPending} label="Zone active" />
   );
 }
 
@@ -226,18 +215,7 @@ function ZoneModal({
         </div>
         <label className="flex items-center justify-between cursor-pointer pt-2 border-t border-divider">
           <span className="text-sm font-medium text-text-primary">Active</span>
-          <div
-            onClick={() => setActive(!active)}
-            className={`relative w-10 h-5 rounded-pill transition-colors ${
-              active ? "bg-accent" : "bg-surface-variant border border-divider"
-            }`}
-          >
-            <div
-              className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-                active ? "translate-x-5" : "translate-x-0.5"
-              }`}
-            />
-          </div>
+          <Switch checked={active} onChange={setActive} label="Active" />
         </label>
       </div>
     </ModalWrapper>

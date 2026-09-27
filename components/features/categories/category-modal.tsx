@@ -11,6 +11,7 @@ import {
   useCreateSubcategory,
   useUpdateCategory,
 } from "@/lib/api/categories";
+import { Switch } from "@/components/shared/switch";
 
 export interface CategoryModalDraft {
   id?: string;
@@ -172,12 +173,7 @@ export function CategoryModal({ open, onClose, draft, defaultParentId }: Categor
               <p className="text-text-primary text-sm font-medium">Active</p>
               <p className="text-text-tertiary text-xs mt-0.5">Visible on the customer app</p>
             </div>
-            <div
-              onClick={() => setActive(!active)}
-              className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${active ? "bg-accent" : "bg-surface-variant border border-divider"}`}
-            >
-              <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${active ? "translate-x-5" : "translate-x-0.5"}`} />
-            </div>
+            <Switch checked={active} onChange={setActive} label="Active" />
           </div>
         )}
       </div>
