@@ -20,6 +20,7 @@ import {
   useUpdateProduct,
 } from "@/lib/api/products";
 import { formatINR } from "@/lib/utils/currency";
+import { Switch } from "@/components/shared/switch";
 
 function StockBadge({ stock, threshold }: { stock: number; threshold: number }) {
   if (stock === 0)
@@ -56,23 +57,7 @@ function StatusToggle({ product }: { product: AdminProduct }) {
   };
 
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={isActive}
-      onClick={onToggle}
-      disabled={update.isPending}
-      className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-pill p-0.5 transition-colors ${
-        isActive ? "bg-accent" : "bg-surface-variant border border-divider"
-      } ${update.isPending ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
-      title={isActive ? "Deactivate product" : "Activate product"}
-    >
-      <span
-        className={`h-4 w-4 rounded-full bg-white shadow transition-transform ${
-          isActive ? "translate-x-4" : "translate-x-0"
-        }`}
-      />
-    </button>
+    <Switch checked={isActive} onChange={() => onToggle()} disabled={update.isPending} label="Product active" title={isActive ? "Deactivate product" : "Activate product"} />
   );
 }
 

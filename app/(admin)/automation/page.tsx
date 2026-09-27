@@ -13,6 +13,7 @@ import {
   useUpdateAutomationJob,
 } from "@/lib/api/automation";
 import { useAdminMe } from "@/lib/api/auth";
+import { Switch } from "@/components/shared/switch";
 
 const CATEGORIES: { v: JobCategory; label: string; blurb: string }[] = [
   {
@@ -117,20 +118,7 @@ function JobRow({ job }: { job: AutomationJob }) {
 
   return (
     <div className="flex items-start gap-4 px-4 py-3.5 border-b border-divider last:border-0">
-      <button
-        onClick={toggle}
-        disabled={update.isPending}
-        title={job.enabled ? "Pause this job" : "Enable this job"}
-        className={`relative w-10 h-5 rounded-pill transition-colors flex-shrink-0 mt-0.5 disabled:opacity-50 ${
-          job.enabled ? "bg-accent" : "bg-surface-variant border border-divider"
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-            job.enabled ? "translate-x-5" : "translate-x-0.5"
-          }`}
-        />
-      </button>
+      <Switch checked={job.enabled} onChange={() => toggle()} disabled={update.isPending} label={`Enable ${job.title}`} title={job.enabled ? "Pause this job" : "Enable this job"} className="mt-0.5" />
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">

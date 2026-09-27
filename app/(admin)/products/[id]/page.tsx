@@ -14,6 +14,7 @@ import {
   useUpdateProduct,
 } from "@/lib/api/products";
 import ProductImageUpload from "@/components/shared/product-image-upload";
+import { Switch } from "@/components/shared/switch";
 
 function Toggle({
   checked,
@@ -27,18 +28,7 @@ function Toggle({
   return (
     <label className="flex items-center justify-between cursor-pointer py-2">
       <span className="text-text-primary text-sm">{label}</span>
-      <div
-        onClick={onChange}
-        className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${
-          checked ? "bg-accent" : "bg-surface-variant border border-divider"
-        }`}
-      >
-        <div
-          className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-            checked ? "translate-x-5" : "translate-x-0.5"
-          }`}
-        />
-      </div>
+      <Switch checked={checked} onChange={() => onChange()} label={label} />
     </label>
   );
 }

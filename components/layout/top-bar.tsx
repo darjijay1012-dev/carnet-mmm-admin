@@ -14,11 +14,13 @@ import {
   CheckCheck,
   Settings,
   LogOut,
+  KeyRound,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { SearchInput } from "@/components/shared/search-input";
 import { useAdminMe, useLogoutAdmin } from "@/lib/api/auth";
+import { useCan } from "@/lib/hooks/use-can";
 import {
   AdminFeedItem,
   AdminFeedType,
@@ -27,6 +29,8 @@ import {
   useNotificationFeed,
   useNotificationFeedUnreadCount,
 } from "@/lib/api/notifications";
+
+import { ChangePasswordModal } from "./change-password-modal";
 
 const PAGE_TITLES: Record<string, string> = {
   "/dashboard": "Good morning, Murtuza 👋",
@@ -120,6 +124,7 @@ function timeAgo(iso: string): string {
 
 function NotificationBell() {
   const router = useRouter();
+  const { can } = useCan();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -230,13 +235,15 @@ function NotificationBell() {
             )}
           </div>
 
-          <Link
-            href="/notifications"
-            onClick={() => setOpen(false)}
-            className="block px-4 py-2.5 text-center text-xs font-medium text-accent-dark hover:bg-surface-variant border-t border-divider"
-          >
-            View push notification history →
-          </Link>
+          {can("notifications:read") && (
+            <Link
+              href="/notifications"
+              onClick={() => setOpen(false)}
+              className="block px-4 py-2.5 text-center text-xs font-medium text-accent-dark hover:bg-surface-variant border-t border-divider"
+            >
+              View push notification history →
+            </Link>
+          )}
         </div>
       )}
     </div>
@@ -248,7 +255,9 @@ function ProfileMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const { data: me } = useAdminMe();
+  const { can } = useCan();
   const logout = useLogoutAdmin();
+  const [pwOpen, setPwOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -295,13 +304,24 @@ function ProfileMenu() {
               {me?.role ?? ""}
             </span>
           </div>
-          <Link
-            href="/settings"
-            onClick={() => setOpen(false)}
-            className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-text-secondary hover:bg-surface-variant transition-colors"
+          {can("settings:read") && (
+            <Link
+              href="/settings"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-text-secondary hover:bg-surface-variant transition-colors"
+            >
+              <Settings className="w-4 h-4" /> Store Settings
+            </Link>
+          )}
+          <button
+            onClick={() => {
+              setOpen(false);
+              setPwOpen(true);
+            }}
+            className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-text-secondary hover:bg-surface-variant transition-colors"
           >
-            <Settings className="w-4 h-4" /> Store Settings
-          </Link>
+            <KeyRound className="w-4 h-4" /> Change password
+          </button>
           <button
             onClick={onLogout}
             disabled={logout.isPending}
@@ -311,6 +331,7 @@ function ProfileMenu() {
           </button>
         </div>
       )}
+      <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
     </div>
   );
 }

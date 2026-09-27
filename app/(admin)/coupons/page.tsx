@@ -17,6 +17,7 @@ import {
 } from "@/lib/api/coupons";
 import { formatDate } from "@/lib/utils/date";
 import { formatINR } from "@/lib/utils/currency";
+import { Switch } from "@/components/shared/switch";
 
 const COUPON_COLORS = [
   "#E8A020", "#1C2951", "#2D4070", "#C47E10",
@@ -71,21 +72,7 @@ function CouponCard({
           <span className="px-2 py-1 bg-white/20 rounded-pill text-[10px] font-medium tracking-wider">
             {coupon.type.toUpperCase()}
           </span>
-          <button
-            onClick={onToggle}
-            disabled={toggle.isPending}
-            role="switch"
-            aria-checked={coupon.active}
-            className={`relative inline-flex items-center w-9 h-5 p-0.5 rounded-pill transition-colors flex-shrink-0 ${
-              coupon.active ? "bg-white/40" : "bg-white/10"
-            } ${toggle.isPending ? "opacity-50" : ""}`}
-          >
-            <span
-              className={`h-4 w-4 bg-white rounded-full shadow transition-transform ${
-                coupon.active ? "translate-x-4" : "translate-x-0"
-              }`}
-            />
-          </button>
+          <Switch checked={coupon.active} onChange={() => onToggle()} disabled={toggle.isPending} label="Coupon active" tone="onDark" />
         </div>
         <p className="text-2xl font-bold tracking-wide">{coupon.code}</p>
         <p className="text-xs text-white/80 mt-1 line-clamp-1">{coupon.title}</p>

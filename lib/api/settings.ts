@@ -15,6 +15,7 @@ import { get, patch, post } from "./client";
  * mismatch here fails loudly instead.
  */
 export type PaymentMode = "both" | "cod_only" | "prepaid_only";
+export type ShipmentTrigger = "placed" | "confirmed" | "off";
 
 export interface AdminSettings {
   general?: {
@@ -23,11 +24,11 @@ export interface AdminSettings {
     storeEmail?: string;
     storePhone?: string;
     storeAddress?: string;
+    /** Seller address on the invoice, one entry per printed line (max 4). */
     addressLines?: string[];
     authorisedSignatory?: string;
-    currency?: string;
-    timezone?: string;
     maintenanceMode?: boolean;
+    maintenanceMessage?: string;
   };
   payments?: {
     mode?: PaymentMode;
@@ -38,20 +39,33 @@ export interface AdminSettings {
     onlineDisabledMessage?: string;
     codBlockedPincodes?: string[];
     razorpayEnabled?: boolean;
-    razorpayKeyId?: string;
-    walletEnabled?: boolean;
   };
   shipping?: {
-    defaultZoneId?: string | null;
+    deliveryFee?: number;
+    /** 0 means every order ships free. */
     freeShippingThreshold?: number;
     shiprocketEnabled?: boolean;
-    shiprocketToken?: string;
+    shiprocketEmail?: string;
+    /** Write-only: sent to set the password, never returned. */
+    shiprocketPassword?: string;
+    /** Read-only: a password is stored. */
+    shiprocketPasswordSet?: boolean;
+    /** Write-only: forget the stored login. */
+    shiprocketDisconnect?: true;
+    pickupLocation?: string;
+    autoCreateOn?: ShipmentTrigger;
+    autoAssignAwb?: boolean;
+    autoSchedulePickup?: boolean;
+    autoSyncTracking?: boolean;
+    cancelOnShiprocket?: boolean;
+    parcelWeightKg?: number;
+    parcelLengthCm?: number;
+    parcelBreadthCm?: number;
+    parcelHeightCm?: number;
   };
   notifications?: {
     orderConfirmationEmail?: boolean;
-    orderConfirmationSms?: boolean;
     lowStockAlertEmail?: boolean;
-    fcmServerKey?: string;
   };
   tax?: {
     gstEnabled?: boolean;
@@ -61,14 +75,28 @@ export interface AdminSettings {
   advanced?: {
     auditLogEnabled?: boolean;
     apiRateLimit?: number;
-    [key: string]: unknown;
   };
 }
+
+/**
+ * Read-only: integrations whose credentials are environment variables on the
+ * server (Render), so they are shown, not edited.
+ */
+export interface IntegrationStatus {
+  razorpay: { configured: boolean; mode: "test" | "live" | "unknown" | null; keyId: string | null };
+  shiprocket: { configured: boolean; account: string | null; source: "settings" | "env" | null };
+  push: { configured: boolean };
+  mail: { configured: boolean };
+}
+
+export type AdminSettingsResponse = AdminSettings & { integrations?: IntegrationStatus };
+
+export type SettingsSection = keyof AdminSettings;
 
 export function useAdminSettings() {
   return useQuery({
     queryKey: ["admin", "settings"],
-    queryFn: () => get<AdminSettings>("/admin/settings"),
+    queryFn: () => get<AdminSettingsResponse>("/admin/settings"),
   });
 }
 
@@ -76,7 +104,7 @@ export function useUpdateAdminSettings() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (patchBody: AdminSettings) =>
-      patch<AdminSettings>("/admin/settings", patchBody),
+      patch<AdminSettingsResponse>("/admin/settings", patchBody),
     onSuccess: (data) => {
       qc.setQueryData(["admin", "settings"], data);
     },
@@ -92,12 +120,34 @@ export function useTestRazorpay() {
   });
 }
 
+/** Tests the given (unsaved) login, or the stored one when omitted. */
 export function useTestShiprocket() {
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (creds?: { email: string; password: string }) =>
       post<{ ok: boolean; message?: string; error?: string }>(
         "/admin/settings/shipping/test-shiprocket",
+        creds ?? {},
       ),
+  });
+}
+
+export interface PickupLocation {
+  name: string;
+  address: string;
+  phone: string | null;
+  primary: boolean;
+}
+
+export function useShiprocketPickupLocations(enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin", "settings", "shiprocket-pickups"],
+    queryFn: () =>
+      get<{ ok: boolean; error?: string; locations: PickupLocation[] }>(
+        "/admin/settings/shipping/pickup-locations",
+      ),
+    enabled,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
   });
 }
 
