@@ -11,6 +11,22 @@ import {
   useUpdateOrderStatus,
 } from "@/lib/api/orders";
 
+/**
+ * Must stay in sync with `COURIERS` in the backend's src/services/couriers.js —
+ * the API rejects any key not in that registry. The customer-facing tracking
+ * link is built from this value, so picking the wrong one sends them to a page
+ * that has never heard of their AWB.
+ */
+const COURIER_OPTIONS = [
+  { value: "shree_maruti", label: "Shree Maruti Courier" },
+  { value: "shiprocket", label: "Shiprocket" },
+  { value: "delhivery", label: "Delhivery" },
+  { value: "bluedart", label: "Blue Dart" },
+  { value: "dtdc", label: "DTDC" },
+  { value: "india_post", label: "India Post" },
+  { value: "other", label: "Other" },
+] as const;
+
 interface OrderStatusModalProps {
   open: boolean;
   onClose: () => void;
@@ -21,6 +37,7 @@ interface OrderStatusModalProps {
 export function OrderStatusModal({ open, onClose, currentStatus, orderId }: OrderStatusModalProps) {
   const [newStatus, setNewStatus] = useState<AdminOrderStatus>(currentStatus);
   const [awb, setAwb] = useState("");
+  const [courier, setCourier] = useState<string>("shree_maruti");
   const [agent, setAgent] = useState("");
   const [note, setNote] = useState("");
   const update = useUpdateOrderStatus(orderId);
@@ -33,6 +50,7 @@ export function OrderStatusModal({ open, onClose, currentStatus, orderId }: Orde
       await update.mutateAsync({
         status: newStatus,
         awb: showAwb && awb.trim() ? awb.trim() : undefined,
+        courier: showAwb && awb.trim() ? courier : undefined,
         agent: agent.trim() || undefined,
         note: note.trim() || undefined,
       });
@@ -100,13 +118,32 @@ export function OrderStatusModal({ open, onClose, currentStatus, orderId }: Orde
           <>
             <div>
               <label className="block text-text-secondary text-sm font-medium mb-2">
+                Courier
+              </label>
+              <select
+                value={courier}
+                onChange={(e) => setCourier(e.target.value)}
+                className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
+              >
+                {COURIER_OPTIONS.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-text-tertiary text-xs mt-1.5">
+                Determines the tracking link the customer sees in the app.
+              </p>
+            </div>
+            <div>
+              <label className="block text-text-secondary text-sm font-medium mb-2">
                 AWB / Tracking Number
               </label>
               <input
                 type="text"
                 value={awb}
                 onChange={(e) => setAwb(e.target.value)}
-                placeholder="e.g. SR8290183928"
+                placeholder="e.g. SM99887766"
                 className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal"
               />
             </div>

@@ -7,19 +7,43 @@ import {
 
 import { getPaged, patch, post } from "./client";
 
-export type ReturnStatus = "requested" | "approved" | "rejected" | "picked_up" | "refunded";
+/** Backend DB codes (admin/returns/returns.service.js). */
+export type ReturnStatus =
+  | "requested"
+  | "approved"
+  | "picked"
+  | "received"
+  | "refunded"
+  | "rejected";
+
+export interface AdminReturnItem {
+  orderItemId: string;
+  productId?: string | null;
+  name: string;
+  imageUrl?: string | null;
+  qty: number;
+  unitPrice: number;
+}
 
 export interface AdminReturnRow {
   id: string;
   orderId: string;
   orderNumber: string;
   customer: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  items: AdminReturnItem[];
   reason: string;
-  description?: string;
+  description?: string | null;
   status: ReturnStatus;
+  statusLabel: string;
+  paymentMethod?: "online" | "cod" | null;
+  /** Refunded amount once a refund exists, otherwise the expected refund. */
+  refundAmount?: number;
+  expectedRefund?: number;
   requestedAt: string;
   resolvedAt?: string | null;
-  refundAmount?: number;
+  imagesUrls?: string[];
 }
 
 export interface ReturnsListArgs {
@@ -78,7 +102,11 @@ export function useRefundReturn(id: string) {
       amount: number;
       method?: "razorpay" | "wallet" | "manual";
       idempotencyKey?: string;
-    }) => post<AdminReturnRow>(`/admin/returns/${id}/refund`, input),
+    }) =>
+      post<{ id: string; amount: number; status: string; method: string }>(
+        `/admin/returns/${id}/refund`,
+        input,
+      ),
     onSuccess: invalidate,
   });
 }

@@ -33,6 +33,9 @@ export interface Order {
   status: OrderStatus;
   date: string;
   awb?: string;
+  courier?: string;
+  courierLabel?: string;
+  trackingUrl?: string;
   agent?: string;
   zone: string;
   timeline: TimelineEvent[];

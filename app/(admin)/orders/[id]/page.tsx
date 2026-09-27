@@ -12,6 +12,7 @@ import toast from "react-hot-toast";
 import { StatusChip } from "@/components/shared/status-chip";
 import { EmptyState } from "@/components/shared/empty-state";
 import { OrderStatusModal } from "@/components/features/orders/order-status-modal";
+import { InvoiceCard } from "@/components/features/orders/invoice-card";
 import {
   AdminOrderStatus,
   useAdminOrderDetail,
@@ -291,10 +292,29 @@ export default function OrderDetailPage() {
                 Shipment
               </h3>
               <div className="space-y-2">
+                {order.courierLabel && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-text-secondary">Courier</span>
+                    <span className="text-text-primary">{order.courierLabel}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-sm">
                   <span className="text-text-secondary">AWB</span>
                   <span className="text-text-primary font-mono text-xs">{order.awb}</span>
                 </div>
+                {order.trackingUrl && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-text-secondary">Tracking</span>
+                    <a
+                      href={order.trackingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary hover:underline text-xs"
+                    >
+                      Open tracking page
+                    </a>
+                  </div>
+                )}
                 {order.agent && (
                   <div className="flex justify-between text-sm">
                     <span className="text-text-secondary">Agent</span>
@@ -329,6 +349,8 @@ export default function OrderDetailPage() {
               )}
             </div>
           </div>
+
+          <InvoiceCard order={order} />
 
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">

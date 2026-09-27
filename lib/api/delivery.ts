@@ -11,6 +11,8 @@ export interface DeliveryRow {
   city: string;
   zone?: string;
   awb?: string | null;
+  courier?: string | null;
+  courierLabel?: string | null;
   agent?: string | null;
   status: DeliveryStatus;
   dispatchedAt?: string | null;
