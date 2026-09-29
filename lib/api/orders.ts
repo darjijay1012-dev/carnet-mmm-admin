@@ -77,8 +77,10 @@ export interface AdminOrderDetail extends AdminOrderListRow {
   timeline: AdminOrderTimelineStep[];
   internalNote?: string | null;
   shipment?: AdminOrderShipment | null;
-  /** False before confirmation and for cancelled orders. */
+  /** False until the order is confirmed AND paid, and for cancelled orders. */
   invoiceAvailable?: boolean;
+  /** Why the invoice is locked; null when `invoiceAvailable`. */
+  invoiceUnavailableReason?: "CANCELLED" | "NOT_CONFIRMED" | "PAYMENT_PENDING" | null;
   invoiceNumber?: string | null;
   paymentStatus?: string | null;
   /** Latest return on the order. Its pickup AWB is separate from `awb` (the delivery). */

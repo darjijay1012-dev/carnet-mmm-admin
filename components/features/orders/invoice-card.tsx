@@ -88,8 +88,11 @@ export function InvoiceCard({ order }: { order: AdminOrderDetail }) {
 
       {!available ? (
         <p className="text-text-secondary text-sm mt-2">
-          The invoice is issued once the order is confirmed. Update the status to
-          Confirmed to generate it.
+          {order.invoiceUnavailableReason === "PAYMENT_PENDING"
+            ? order.paymentMethod === "COD"
+              ? "The invoice is issued once the cash-on-delivery payment is collected. Reconcile the cash under COD to unlock it."
+              : "The invoice is issued once the online payment is received. This order has not been paid yet."
+            : "The invoice is issued once the order is confirmed. Update the status to Confirmed to generate it."}
         </p>
       ) : (
         <>
