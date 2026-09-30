@@ -30,8 +30,8 @@ function statusChip(s: CouponStatus) {
     : s === "inactive"
     ? "Paused"
     : s === "expired"
-    ? "Cancelled"
-    : "Pending";
+    ? "Expired"
+    : "Scheduled";
 }
 
 function CouponCard({
@@ -112,7 +112,13 @@ function CouponCard({
         )}
         {coupon.expiresAt && (
           <p className="text-[11px] text-text-tertiary">
-            Expires {formatDate(coupon.expiresAt)}
+            {coupon.status === "expired" ? "Expired" : "Expires"} {formatDate(coupon.expiresAt)}
+          </p>
+        )}
+        {coupon.status === "expired" && coupon.purgesAt && (
+          <p className="text-[11px] text-error">
+            Hidden from customers · deleted automatically on {formatDate(coupon.purgesAt)}. Extend the
+            expiry date and switch it on to bring it back.
           </p>
         )}
         <div className="flex items-center justify-between pt-2 border-t border-divider">
