@@ -21,6 +21,8 @@ export interface AdminCoupon {
   expiresAt?: string | null;
   active: boolean;
   status: CouponStatus;
+  /** When the nightly cleanup deletes this coupon; set only once it has expired. */
+  purgesAt?: string | null;
   applicableCategories?: string[];
   applicableProducts?: string[];
 }
@@ -45,7 +47,9 @@ export interface CouponDraft {
 export function useAdminCoupons() {
   return useQuery({
     queryKey: ["admin", "coupons"],
-    queryFn: () => get<AdminCoupon[]>("/admin/coupons"),
+    // The page filters by status client-side, so fetch the backend's maximum
+    // page (100) rather than the default 20, which silently hid older coupons.
+    queryFn: () => get<AdminCoupon[]>("/admin/coupons", { params: { limit: 100 } }),
   });
 }
 
