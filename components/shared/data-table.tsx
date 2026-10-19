@@ -12,6 +12,7 @@ import { useState } from "react";
 import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { EmptyState } from "./empty-state";
+import { QueryError, TableSkeleton } from "./query-error";
 
 interface DataTableProps<T> {
   columns: ColumnDef<T>[];
@@ -19,9 +20,29 @@ interface DataTableProps<T> {
   onRowClick?: (row: T) => void;
   emptyTitle?: string;
   emptyDescription?: string;
+  /**
+   * The query's error, if it failed. Without this a failed request renders as
+   * an empty table, which is how a 400 looked like "no results" for months.
+   */
+  error?: unknown;
+  /** True while the first load is in flight; shows a skeleton, not "no data". */
+  isLoading?: boolean;
+  /** Re-runs the query from the error state. */
+  onRetry?: () => void;
+  isRetrying?: boolean;
 }
 
-export function DataTable<T>({ columns, data, onRowClick, emptyTitle = "No data found", emptyDescription }: DataTableProps<T>) {
+export function DataTable<T>({
+  columns,
+  data,
+  onRowClick,
+  emptyTitle = "No data found",
+  emptyDescription,
+  error,
+  isLoading = false,
+  onRetry,
+  isRetrying = false,
+}: DataTableProps<T>) {
   const [sorting, setSorting] = useState<SortingState>([]);
 
   const table = useReactTable({

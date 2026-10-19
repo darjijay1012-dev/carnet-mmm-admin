@@ -54,7 +54,7 @@ export default function DeliveryPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
 
-  const { data, isLoading } = useDeliveries({
+  const { data, isLoading, isError, error, refetch, isFetching } = useDeliveries({
     status,
     search: search.trim() || undefined,
     page,
@@ -192,6 +192,10 @@ export default function DeliveryPage() {
         ) : (
           <>
             <DataTable
+              error={isError ? error : undefined}
+              isLoading={isLoading}
+              isRetrying={isFetching}
+              onRetry={() => refetch()}
               columns={columns}
               data={rows}
               emptyTitle="No deliveries match"

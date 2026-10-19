@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 
 import { getPaged, patch } from "./client";
+import { toApiStatus } from "./status-param";
 
 export interface CodOrderRow {
   id: string;
@@ -32,7 +33,11 @@ export interface CodListArgs {
 export function useCodOrders(args: CodListArgs) {
   return useQuery({
     queryKey: ["admin", "cod", args],
-    queryFn: () => getPaged<CodOrderRow[]>("/admin/cod/orders", { params: args }),
+    queryFn: () =>
+      getPaged<CodOrderRow[]>("/admin/cod/orders", {
+        // cod.validation.js enum: All | Pending | Collected | Failed
+        params: { ...args, status: toApiStatus(args.status) },
+      }),
     placeholderData: keepPreviousData,
   });
 }

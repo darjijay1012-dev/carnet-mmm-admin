@@ -45,7 +45,7 @@ export default function PaymentsPage() {
     page,
     limit: 25,
   };
-  const { data, isLoading } = useAdminPayments(filters);
+  const { data, isLoading, isError, error, refetch, isFetching } = useAdminPayments(filters);
   const rows = data?.data ?? [];
   const meta = data?.meta;
 
@@ -213,6 +213,10 @@ export default function PaymentsPage() {
         ) : (
           <>
             <DataTable
+              error={isError ? error : undefined}
+              isLoading={isLoading}
+              isRetrying={isFetching}
+              onRetry={() => refetch()}
               columns={columns}
               data={rows}
               emptyTitle="No transactions"

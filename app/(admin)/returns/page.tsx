@@ -51,7 +51,7 @@ function ReturnsPageInner() {
     router.replace(id ? `/returns?open=${id}` : "/returns", { scroll: false });
   };
 
-  const { data, isLoading } = useAdminReturns({
+  const { data, isLoading, isError, error, refetch, isFetching } = useAdminReturns({
     status,
     search: search.trim() || undefined,
     page,
@@ -176,6 +176,10 @@ function ReturnsPageInner() {
         ) : (
           <>
             <DataTable
+              error={isError ? error : undefined}
+              isLoading={isLoading}
+              isRetrying={isFetching}
+              onRetry={() => refetch()}
               columns={columns}
               data={rows}
               emptyTitle="No return requests"

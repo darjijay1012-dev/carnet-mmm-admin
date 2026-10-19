@@ -371,6 +371,10 @@ export default function ProductsPage() {
             <DataTable
               columns={columns}
               data={rows}
+              error={products.isError ? products.error : undefined}
+              isLoading={products.isLoading}
+              isRetrying={products.isFetching}
+              onRetry={() => products.refetch()}
               emptyTitle="No products found"
               emptyDescription="Try adjusting your search or filters"
             />

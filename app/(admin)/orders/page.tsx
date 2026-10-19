@@ -55,7 +55,7 @@ export default function OrdersPage() {
     dateTo: dateTo || undefined,
   };
 
-  const { data, isLoading, isFetching } = useAdminOrders({
+  const { data, isLoading, isFetching, isError, error, refetch } = useAdminOrders({
     ...filters,
     page,
     limit: 20,
@@ -334,6 +334,10 @@ export default function OrdersPage() {
         ) : (
           <>
             <DataTable
+              error={isError ? error : undefined}
+              isLoading={isLoading}
+              isRetrying={isFetching}
+              onRetry={() => refetch()}
               columns={columns}
               data={rows}
               emptyTitle="No orders found"
