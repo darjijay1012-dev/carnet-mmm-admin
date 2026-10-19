@@ -68,7 +68,7 @@ export default function CustomersPage() {
     page,
     limit: 20,
   };
-  const { data, isLoading } = useAdminCustomers(filters);
+  const { data, isLoading, isError, error, refetch, isFetching } = useAdminCustomers(filters);
   const rows = data?.data ?? [];
   const meta = data?.meta;
 
@@ -242,6 +242,10 @@ export default function CustomersPage() {
         ) : (
           <>
             <DataTable
+              error={isError ? error : undefined}
+              isLoading={isLoading}
+              isRetrying={isFetching}
+              onRetry={() => refetch()}
               columns={columns}
               data={rows}
               emptyTitle="No customers found"

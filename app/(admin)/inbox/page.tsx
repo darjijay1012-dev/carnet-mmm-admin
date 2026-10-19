@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { QueryError, TableSkeleton } from "@/components/shared/query-error";
 import { CheckCircle, Send, Loader2, MessageSquare } from "lucide-react";
 import toast from "react-hot-toast";
 

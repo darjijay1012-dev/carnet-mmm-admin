@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { FormSkeleton, QueryError } from "@/components/shared/query-error";
 import { AlertTriangle, CheckCircle2, Loader2, Save, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -457,17 +458,24 @@ export default function SettingsPage() {
   };
 
   if (settings.isLoading) {
+    // A skeleton in the shape of the form reads as "nearly there" rather than
+    // the bare "Loading settings…" line, which looked stuck on a cold start.
     return (
-      <div className="flex items-center justify-center h-64 text-text-tertiary text-sm gap-2">
-        <Loader2 className="w-4 h-4 animate-spin" /> Loading settings…
+      <div className="bg-surface rounded-card shadow-card p-6 max-w-4xl">
+        <FormSkeleton fields={7} />
       </div>
     );
   }
 
   if (settings.isError) {
     return (
-      <div className="bg-surface rounded-card shadow-card p-6 max-w-4xl text-sm text-error">
-        Could not load settings: {(settings.error as Error).message}
+      <div className="bg-surface rounded-card shadow-card max-w-4xl">
+        <QueryError
+          title="Couldn't load settings"
+          detail={(settings.error as Error)?.message}
+          onRetry={() => settings.refetch()}
+          retrying={settings.isFetching}
+        />
       </div>
     );
   }

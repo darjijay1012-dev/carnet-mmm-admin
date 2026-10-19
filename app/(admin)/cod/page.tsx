@@ -76,7 +76,7 @@ export default function CodPage() {
   const [page, setPage] = useState(1);
 
   const summary = useCodSummary();
-  const { data, isLoading } = useCodOrders({
+  const { data, isLoading, isError, error, refetch, isFetching } = useCodOrders({
     status,
     search: search.trim() || undefined,
     page,
@@ -206,6 +206,10 @@ export default function CodPage() {
         ) : (
           <>
             <DataTable
+              error={isError ? error : undefined}
+              isLoading={isLoading}
+              isRetrying={isFetching}
+              onRetry={() => refetch()}
               columns={columns}
               data={rows}
               emptyTitle="No COD orders"
