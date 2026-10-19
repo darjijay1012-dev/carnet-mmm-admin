@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 
 import { ApiEnvelope, api, del, get, getPaged, patch, post } from "./client";
+import { toApiStatus } from "./status-param";
 
 export interface AdminProductVariant {
   type: string;
@@ -59,7 +60,10 @@ export function useAdminProducts(args: ProductListArgs) {
   return useQuery({
     queryKey: ["admin", "products", args],
     queryFn: () =>
-      getPaged<AdminProduct[]>("/admin/products", { params: args }),
+      getPaged<AdminProduct[]>("/admin/products", {
+        // products.validation.js enum: All | Active | Draft | "Out of Stock"
+        params: { ...args, status: toApiStatus(args.status) },
+      }),
     placeholderData: keepPreviousData,
   });
 }

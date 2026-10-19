@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 
 import { getPaged, patch } from "./client";
+import { toApiStatus } from "./status-param";
 
 export type ReviewStatus = "pending" | "approved" | "rejected" | "flagged";
 
@@ -35,7 +36,11 @@ export interface ReviewsListArgs {
 export function useAdminReviews(args: ReviewsListArgs) {
   return useQuery({
     queryKey: ["admin", "reviews", args],
-    queryFn: () => getPaged<AdminReview[]>("/admin/reviews", { params: args }),
+    queryFn: () =>
+      getPaged<AdminReview[]>("/admin/reviews", {
+        // reviews.validation.js enum: All | Pending | Approved | Rejected | Flagged
+        params: { ...args, status: toApiStatus(args.status) },
+      }),
     placeholderData: keepPreviousData,
   });
 }

@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 
 import { ApiEnvelope, api, get, getPaged, patch, post, postDownload } from "./client";
+import { toApiStatus } from "./status-param";
 
 export const ADMIN_ORDER_STATUSES = [
   "Placed",
@@ -110,7 +111,10 @@ export function useAdminOrders(args: OrdersListArgs) {
   return useQuery({
     queryKey: ["admin", "orders", args],
     queryFn: () =>
-      getPaged<AdminOrderListRow[]>("/admin/orders", { params: args }),
+      getPaged<AdminOrderListRow[]>("/admin/orders", {
+        // orders.validation.js: ADMIN_ORDER_STATUSES | "All" (Title Case)
+        params: { ...args, status: toApiStatus(args.status) },
+      }),
     placeholderData: keepPreviousData,
   });
 }

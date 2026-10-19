@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { getPaged } from "./client";
+import { toApiStatus } from "./status-param";
 
 export type DeliveryStatus = "Dispatched" | "Out for Delivery" | "Delivered" | "Failed";
 
@@ -32,7 +33,11 @@ export function useDeliveries(args: DeliveryListArgs) {
   return useQuery({
     queryKey: ["admin", "delivery", args],
     queryFn: () =>
-      getPaged<DeliveryRow[]>("/admin/delivery/orders", { params: args }),
+      getPaged<DeliveryRow[]>("/admin/delivery/orders", {
+        // delivery.validation.js enum: All | Packed | Dispatched |
+        // "Out for Delivery" | Delivered
+        params: { ...args, status: toApiStatus(args.status) },
+      }),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   });

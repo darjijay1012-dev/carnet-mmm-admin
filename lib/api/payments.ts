@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { getPaged, postDownload } from "./client";
+import { toApiStatusOrDrop, toApiStatus } from "./status-param";
 
 export type PaymentStatus = "captured" | "authorized" | "failed" | "refunded" | "pending";
 
@@ -32,7 +33,15 @@ export function useAdminPayments(args: PaymentsListArgs) {
   return useQuery({
     queryKey: ["admin", "payments", args],
     queryFn: () =>
-      getPaged<AdminPaymentRow[]>("/admin/payments", { params: args }),
+      getPaged<AdminPaymentRow[]>("/admin/payments", {
+        // payments.validation.js enum: All | Captured | Pending | Failed |
+        // Refunded. The UI also offers "authorized", which has no member.
+        params: {
+          ...args,
+          status: toApiStatusOrDrop(args.status, ["authorized"]),
+          method: toApiStatus(args.method),
+        },
+      }),
     placeholderData: keepPreviousData,
   });
 }
