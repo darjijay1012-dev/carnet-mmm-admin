@@ -21,11 +21,22 @@ import { uploadImage } from "@/lib/api/uploads";
 import { formatDate } from "@/lib/utils/date";
 import { Switch } from "@/components/shared/switch";
 
+// Only `home_hero` is rendered by the app today. The rest are stored and the
+// `offers` ones drive the flash-sale push, but nothing displays them yet — say
+// so here rather than letting someone publish a banner that silently never
+// appears.
+/** ISO timestamp → the `yyyy-MM-dd` an <input type="date"> expects. */
+function toDateInput(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+}
+
 const PLACEMENT_LABEL: Record<BannerPlacement, string> = {
   home_hero: "Home Hero",
-  home_promo: "Home Promo Tiles",
-  offers: "Offers Page",
-  category_feature: "Category Feature",
+  home_promo: "Home Promo Tiles (not shown in app yet)",
+  offers: "Offers Page (push only — not shown in app yet)",
+  category_feature: "Category Feature (not shown in app yet)",
 };
 
 function BannerToggle({ banner }: { banner: AdminBanner }) {
@@ -58,6 +69,9 @@ function BannerModal({
   const [ctaUrl, setCtaUrl] = useState("");
   const [placement, setPlacement] = useState<BannerPlacement>("home_hero");
   const [active, setActive] = useState(true);
+  const [isDefault, setIsDefault] = useState(false);
+  const [startsAt, setStartsAt] = useState("");
+  const [expiresAt, setExpiresAt] = useState("");
   const [uploading, setUploading] = useState(false);
 
   const create = useCreateBanner();
@@ -72,6 +86,9 @@ function BannerModal({
       setCtaUrl(editing?.ctaUrl ?? "");
       setPlacement(editing?.placement ?? "home_hero");
       setActive(editing?.active ?? true);
+      setIsDefault(editing?.isDefault ?? false);
+      setStartsAt(toDateInput(editing?.startsAt));
+      setExpiresAt(toDateInput(editing?.expiresAt));
     }
   }, [open, editing]);
 
@@ -89,18 +106,28 @@ function BannerModal({
   };
 
   const handleSave = async () => {
-    if (!title.trim() || !imageUrl.trim()) {
-      toast.error("Title and image are required");
+    if (!title.trim()) {
+      toast.error("Title is required");
+      return;
+    }
+    if (startsAt && expiresAt && new Date(expiresAt) <= new Date(startsAt)) {
+      toast.error("The end date must be after the start date");
       return;
     }
     const draft: BannerDraft = {
       title: title.trim(),
       subtitle: subtitle.trim() || undefined,
-      imageUrl: imageUrl.trim(),
+      // No image is allowed: the app then draws the title, subtitle and CTA
+      // over its own artwork, which is how the default banner works.
+      imageUrl: imageUrl.trim() || null,
       ctaText: ctaText.trim() || undefined,
       ctaUrl: ctaUrl.trim() || undefined,
       placement,
       active,
+      isDefault,
+      // A date-less banner starts now and never ends.
+      startsAt: startsAt ? new Date(startsAt).toISOString() : undefined,
+      expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
     };
     try {
       if (editing) {
@@ -244,6 +271,45 @@ function BannerModal({
           </div>
         </div>
 
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+              Starts on (optional)
+            </label>
+            <input
+              type="date"
+              value={startsAt}
+              onChange={(e) => setStartsAt(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+              Ends on (optional)
+            </label>
+            <input
+              type="date"
+              value={expiresAt}
+              onChange={(e) => setExpiresAt(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+        </div>
+        <p className="text-[11px] text-text-tertiary -mt-1">
+          Leave both empty to run from now until you switch it off. A banner
+          with an end date disappears on its own and the default comes back.
+        </p>
+
+        <label className="flex items-center justify-between cursor-pointer pt-2 border-t border-divider">
+          <span className="text-sm font-medium text-text-primary">
+            Default banner
+            <span className="block text-[11px] font-normal text-text-tertiary">
+              Shown only while no campaign is running in this slot.
+            </span>
+          </span>
+          <Switch checked={isDefault} onChange={setIsDefault} label="Default banner" />
+        </label>
+
         <label className="flex items-center justify-between cursor-pointer pt-2 border-t border-divider">
           <span className="text-sm font-medium text-text-primary">Active</span>
           <Switch checked={active} onChange={setActive} label="Active" />
@@ -337,12 +403,35 @@ export default function BannersPage() {
               }`}
             >
               <div className="relative aspect-[3/1] bg-surface-variant">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={banner.imageUrl}
-                  alt={banner.title}
-                  className="w-full h-full object-cover"
-                />
+                {banner.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={banner.imageUrl}
+                    alt={banner.title}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  // A text banner has no image; show its words the way the app
+                  // will, rather than a broken-image icon.
+                  <div className="w-full h-full flex flex-col items-center justify-center px-4 text-center">
+                    <p className="text-sm font-semibold text-text-primary truncate max-w-full">
+                      {banner.title}
+                    </p>
+                    {banner.subtitle && (
+                      <p className="text-xs text-text-tertiary truncate max-w-full">
+                        {banner.subtitle}
+                      </p>
+                    )}
+                    <span className="mt-1 text-[10px] uppercase tracking-wide text-text-tertiary">
+                      Text banner
+                    </span>
+                  </div>
+                )}
+                {banner.isDefault && (
+                  <span className="absolute top-2 right-2 text-[10px] font-semibold bg-black/55 text-white rounded px-1.5 py-0.5">
+                    DEFAULT
+                  </span>
+                )}
                 <GripVertical className="absolute top-2 left-2 w-4 h-4 text-white/80 bg-black/30 rounded p-0.5 cursor-grab" />
               </div>
               <div className="p-4">

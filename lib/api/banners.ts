@@ -24,6 +24,8 @@ export interface AdminBanner {
   placement: BannerPlacement;
   theme?: string | null;
   active: boolean;
+  /** Shown only while no campaign banner is live in the same placement. */
+  isDefault?: boolean;
   sortOrder: number;
   startsAt?: string | null;
   expiresAt?: string | null;
@@ -32,13 +34,15 @@ export interface AdminBanner {
 export interface BannerDraft {
   title: string;
   subtitle?: string;
-  imageUrl: string;
+  /** Optional — without one the app draws a text hero over its own artwork. */
+  imageUrl?: string | null;
   ctaText?: string;
   ctaUrl?: string;
   placement: BannerPlacement;
   active?: boolean;
+  isDefault?: boolean;
   startsAt?: string;
-  expiresAt?: string;
+  expiresAt?: string | null;
 }
 
 export function useAdminBanners() {
