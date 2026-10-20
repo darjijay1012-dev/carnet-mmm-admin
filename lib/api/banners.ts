@@ -2,16 +2,27 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { del, get, patch, post } from "./client";
 
-export type BannerPlacement = "home_hero" | "home_grid" | "category" | "checkout";
+/**
+ * Where the storefront shows the banner. These are the placements the app and
+ * site actually read — the backend stores this value verbatim, so the strings
+ * must match `BANNER_PLACEMENTS` in the backend's offer.model.js.
+ */
+export type BannerPlacement =
+  | "home_hero"
+  | "home_promo"
+  | "offers"
+  | "category_feature";
 
 export interface AdminBanner {
   id: string;
   title: string;
   subtitle?: string | null;
+  tag?: string | null;
   imageUrl: string;
   ctaText?: string | null;
   ctaUrl?: string | null;
   placement: BannerPlacement;
+  theme?: string | null;
   active: boolean;
   sortOrder: number;
   startsAt?: string | null;
