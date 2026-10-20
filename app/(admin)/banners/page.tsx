@@ -23,9 +23,9 @@ import { Switch } from "@/components/shared/switch";
 
 const PLACEMENT_LABEL: Record<BannerPlacement, string> = {
   home_hero: "Home Hero",
-  home_grid: "Home Grid",
-  category: "Category",
-  checkout: "Checkout",
+  home_promo: "Home Promo Tiles",
+  offers: "Offers Page",
+  category_feature: "Category Feature",
 };
 
 function BannerToggle({ banner }: { banner: AdminBanner }) {
@@ -78,7 +78,7 @@ function BannerModal({
   const handleUpload = async (file: File) => {
     setUploading(true);
     try {
-      const uploaded = await uploadImage(file, "banners");
+      const uploaded = await uploadImage(file, "banner");
       setImageUrl(uploaded.url);
       toast.success("Image uploaded");
     } catch (err) {
