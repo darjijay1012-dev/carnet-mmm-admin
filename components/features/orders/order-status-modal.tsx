@@ -20,18 +20,41 @@ interface OrderStatusModalProps {
   orderId: string;
   /** Set while the customer has an open return: the status then belongs to the return flow. */
   openReturnId?: string | null;
+  /** Expected delivery date already on the order (ISO), to prefill the picker. */
+  currentEta?: string | null;
 }
 
-export function OrderStatusModal({ open, onClose, currentStatus, orderId, openReturnId }: OrderStatusModalProps) {
+/** ISO timestamp → YYYY-MM-DD in the admin's local time zone, for <input type="date">. */
+function toDateInput(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function OrderStatusModal({
+  open,
+  onClose,
+  currentStatus,
+  orderId,
+  openReturnId,
+  currentEta,
+}: OrderStatusModalProps) {
   const [newStatus, setNewStatus] = useState<AdminOrderStatus>(currentStatus);
   const [awb, setAwb] = useState("");
   const [courier, setCourier] = useState<string>("shree_maruti");
   const [agent, setAgent] = useState("");
   const [note, setNote] = useState("");
+  const initialEta = toDateInput(currentEta);
+  const [eta, setEta] = useState(initialEta);
   const update = useUpdateOrderStatus(orderId);
 
   // AWB is only relevant when the order is being dispatched.
   const showAwb = newStatus === "Dispatched" || newStatus === "Out for Delivery";
+  // The delivery date is set by the store (the app shows none until it is),
+  // and only makes sense while a delivery is still ahead.
+  const showEta = !["Delivered", "Cancelled", "Return Requested"].includes(newStatus);
 
   async function handleSubmit() {
     try {
@@ -41,6 +64,7 @@ export function OrderStatusModal({ open, onClose, currentStatus, orderId, openRe
         courier: showAwb && awb.trim() ? courier : undefined,
         agent: agent.trim() || undefined,
         note: note.trim() || undefined,
+        eta: showEta && eta && eta !== initialEta ? eta : undefined,
       });
       toast.success(`Order ${orderId} updated to ${newStatus}`);
       onClose();
@@ -167,6 +191,24 @@ export function OrderStatusModal({ open, onClose, currentStatus, orderId, openRe
               />
             </div>
           </>
+        )}
+
+        {showEta && !openReturnId && (
+          <div>
+            <label className="block text-text-secondary text-sm font-medium mb-2">
+              Expected delivery date
+            </label>
+            <input
+              type="date"
+              value={eta}
+              min={toDateInput(new Date().toISOString())}
+              onChange={(e) => setEta(e.target.value)}
+              className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
+            />
+            <p className="text-text-tertiary text-xs mt-1.5">
+              Shown to the customer in the app. Leave empty and the app shows no delivery date.
+            </p>
+          </div>
         )}
 
         <div>

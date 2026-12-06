@@ -47,6 +47,7 @@ export interface RouteAccess {
 export const ROUTE_ACCESS: readonly RouteAccess[] = [
   { path: "/dashboard", label: "Dashboard", requires: "dashboard:read" },
   { path: "/orders", label: "Orders", requires: "orders:read" },
+  { path: "/bulk-orders", label: "Bulk Orders", requires: "orders:read" },
   { path: "/delivery", label: "Delivery Tracking", requires: "delivery:read" },
   { path: "/returns", label: "Returns & Refunds", requires: "returns:read" },
   { path: "/products", label: "Products", requires: "products:read" },

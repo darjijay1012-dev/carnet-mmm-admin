@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import {
   keepPreviousData,
   useMutation,
@@ -5,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { ApiEnvelope, api, del, get, getPaged, patch, post } from "./client";
+import { ApiEnvelope, ApiError, api, del, get, getPaged, patch, post } from "./client";
 import { toApiStatus } from "./status-param";
 
 export interface AdminProductVariant {
@@ -56,9 +57,10 @@ export interface ProductListArgs {
   sort?: string;
 }
 
-export function useAdminProducts(args: ProductListArgs) {
+export function useAdminProducts(args: ProductListArgs, opts: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["admin", "products", args],
+    enabled: opts.enabled ?? true,
     queryFn: () =>
       getPaged<AdminProduct[]>("/admin/products", {
         // products.validation.js enum: All | Active | Draft | "Out of Stock"
@@ -82,6 +84,29 @@ export function useAdminProduct(id: string | null) {
     enabled: !!id && id !== "new",
     queryFn: () => get<AdminProduct>(`/admin/products/${id}`),
   });
+}
+
+/**
+ * Imperative read of one product, sharing useAdminProduct's cache. Resolves to
+ * null when the product no longer exists (404); other failures throw.
+ */
+export function useAdminProductLookup() {
+  const qc = useQueryClient();
+  return useCallback(
+    async (id: string): Promise<AdminProduct | null> => {
+      try {
+        return await qc.fetchQuery({
+          queryKey: ["admin", "products", id],
+          queryFn: () => get<AdminProduct>(`/admin/products/${id}`),
+          staleTime: 30_000,
+        });
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      }
+    },
+    [qc],
+  );
 }
 
 export interface ProductDraft {

@@ -43,7 +43,49 @@ export interface AdminOrderListRow {
   courierLabel?: string | null;
   trackingUrl?: string | null;
   agent?: string | null;
+  /** Expected delivery date set by the admin; the app shows it to the customer. */
+  expectedDeliveryAt?: string | null;
   zone?: string | null;
+  /** Placed from admin Test Mode: never shipped, left out of revenue. */
+  isTest?: boolean;
+  /** Paid with Razorpay test keys (no real money). */
+  testGateway?: boolean;
+  /** DB payment status: pending | authorized | paid | failed | refunded | cancelled. */
+  paymentStatus?: string | null;
+  /** "bulk" = placed through the bulk-order flow (tier discount, online payment only). */
+  orderType?: AdminOrderType;
+  /** Bulk pricing snapshot; null for regular orders. */
+  bulk?: AdminOrderBulkInfo | null;
+  /** Line items (the list endpoint returns them too). */
+  items?: AdminOrderItemLine[];
+}
+
+export type AdminOrderType = "regular" | "bulk";
+
+export interface AdminOrderBulkInfo {
+  qty: number;
+  /** Min qty of the tier that applied. */
+  tierMinQty: number | null;
+  discountPct: number;
+  unitPriceBefore: number;
+  unitPriceAfter: number;
+  gstin?: string | null;
+  businessName?: string | null;
+  chargeableWeightKg?: number | null;
+}
+
+export interface AdminOrderRefund {
+  id: string;
+  amount: number;
+  method: "razorpay" | "manual" | "wallet" | null;
+  status: "pending" | "processed" | "failed";
+  reason: string | null;
+  failureReason: string | null;
+  providerRefundId: string | null;
+  /** Bank reference (RRN / ARN) from Razorpay once processed, when known. */
+  bankReference?: string | null;
+  createdAt: string;
+  processedAt: string | null;
 }
 
 export interface AdminOrderItemLine {
@@ -83,7 +125,10 @@ export interface AdminOrderDetail extends AdminOrderListRow {
   /** Why the invoice is locked; null when `invoiceAvailable`. */
   invoiceUnavailableReason?: "CANCELLED" | "NOT_CONFIRMED" | "PAYMENT_PENDING" | null;
   invoiceNumber?: string | null;
-  paymentStatus?: string | null;
+  /** Every refund on the order (cancellation and returns), newest first. */
+  refunds?: AdminOrderRefund[];
+  /** A cancellation refund failed at Razorpay and can be sent again. */
+  canRetryRefund?: boolean;
   /** Latest return on the order. Its pickup AWB is separate from `awb` (the delivery). */
   returnRequest?: {
     id: string;
@@ -102,6 +147,8 @@ export interface OrdersListArgs {
   dateTo?: string;
   paymentMethod?: AdminPaymentMethod | "All";
   city?: string;
+  /** Omit (or "All") for every order. */
+  type?: AdminOrderType | "All";
   page?: number;
   limit?: number;
   sort?: string;
@@ -113,7 +160,11 @@ export function useAdminOrders(args: OrdersListArgs) {
     queryFn: () =>
       getPaged<AdminOrderListRow[]>("/admin/orders", {
         // orders.validation.js: ADMIN_ORDER_STATUSES | "All" (Title Case)
-        params: { ...args, status: toApiStatus(args.status) },
+        params: {
+          ...args,
+          status: toApiStatus(args.status),
+          type: args.type && args.type !== "All" ? args.type : undefined,
+        },
       }),
     placeholderData: keepPreviousData,
   });
@@ -123,7 +174,8 @@ export function useAdminOrderCounts() {
   return useQuery({
     queryKey: ["admin", "orders", "counts"],
     queryFn: () =>
-      get<Record<AdminOrderStatus | "All", number>>("/admin/orders/counts"),
+      // `bulk` = number of bulk orders (all statuses).
+      get<Record<AdminOrderStatus | "All", number> & { bulk?: number }>("/admin/orders/counts"),
     refetchInterval: 60_000,
   });
 }
@@ -142,6 +194,8 @@ export interface UpdateOrderStatusInput {
   courier?: string;
   agent?: string;
   note?: string;
+  /** Expected delivery date, YYYY-MM-DD. */
+  eta?: string;
 }
 
 export function useUpdateOrderStatus(id: string) {
@@ -179,6 +233,18 @@ export function useCancelAdminOrder(id: string) {
       ),
     onSuccess: (data) => {
       qc.setQueryData(["admin", "orders", id], data.order);
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+    },
+  });
+}
+
+/** Send a cancelled order's refund again after Razorpay rejected it. */
+export function useRetryOrderRefund(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => post<AdminOrderDetail>(`/admin/orders/${id}/retry-refund`),
+    onSuccess: (data) => {
+      qc.setQueryData(["admin", "orders", id], data);
       qc.invalidateQueries({ queryKey: ["admin", "orders"] });
     },
   });

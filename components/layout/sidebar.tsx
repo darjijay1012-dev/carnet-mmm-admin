@@ -8,12 +8,13 @@ import {
   LayoutDashboard, BarChart3, ShoppingBag, Truck, RotateCcw,
   Package, Tag, Archive, Users, Star, MessageSquare,
   CreditCard, Banknote, Ticket, Bell, Image, MapPin,
-  Settings, Shield, LogOut, TrendingUp, Zap, KeyRound,
+  Settings, Shield, LogOut, TrendingUp, Zap, KeyRound, Boxes,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { get } from "@/lib/api/client";
 import { useLogoutAdmin } from "@/lib/api/auth";
+import { useBulkOrdersNewCount } from "@/lib/api/bulk-orders";
 import { SUPER_ADMIN_ONLY, RouteRequirement, useCan } from "@/lib/hooks/use-can";
 import { cn } from "@/lib/utils/cn";
 
@@ -34,7 +35,7 @@ interface NavSection {
   items: NavItem[];
 }
 
-function buildNavSections(pendingOrders: number, unreadInbox: number): NavSection[] {
+function buildNavSections(pendingOrders: number, unreadInbox: number, newBulk = 0): NavSection[] {
   return [
     {
       label: "Overview",
@@ -47,6 +48,7 @@ function buildNavSections(pendingOrders: number, unreadInbox: number): NavSectio
       label: "Orders",
       items: [
         { href: "/orders", label: "All Orders", icon: ShoppingBag, requires: "orders:read", badge: pendingOrders },
+        { href: "/bulk-orders", label: "Bulk Orders", icon: Boxes, requires: "orders:read", badge: newBulk },
         { href: "/delivery", label: "Delivery Tracking", icon: Truck, requires: "delivery:read", exact: true },
         { href: "/returns", label: "Returns & Refunds", icon: RotateCcw, requires: "returns:read", exact: true },
       ],
@@ -158,11 +160,12 @@ export function Sidebar() {
   const canInbox = can("inbox:read");
   const { data: counts } = useSidebarOrderCounts(canOrders);
   const { data: unread } = useSidebarInboxUnread(canInbox);
+  const { data: newBulk } = useBulkOrdersNewCount(canOrders);
   const logout = useLogoutAdmin();
   const [pwOpen, setPwOpen] = useState(false);
   const pendingOrders = canOrders ? (counts?.Placed ?? 0) + (counts?.Confirmed ?? 0) : 0;
   // Until /me resolves we show nothing rather than flashing forbidden items.
-  const sections = buildNavSections(pendingOrders, canInbox ? unread?.count ?? 0 : 0)
+  const sections = buildNavSections(pendingOrders, canInbox ? unread?.count ?? 0 : 0, canOrders ? newBulk?.count ?? 0 : 0)
     .map((section) => ({
       ...section,
       items: section.items.filter((item) => can(item.requires)),

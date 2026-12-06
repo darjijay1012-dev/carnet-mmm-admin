@@ -14,6 +14,8 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { OrderStatusModal } from "@/components/features/orders/order-status-modal";
 import { InvoiceCard } from "@/components/features/orders/invoice-card";
 import { ShipmentCard } from "@/components/features/orders/shipment-card";
+import { RefundsCard } from "@/components/features/orders/refunds-card";
+import { BulkBadge, BulkOrderCard } from "@/components/features/orders/bulk-order-card";
 import {
   AdminOrderStatus,
   useAdminOrderDetail,
@@ -21,6 +23,7 @@ import {
 } from "@/lib/api/orders";
 import { formatINR } from "@/lib/utils/currency";
 import { formatDate } from "@/lib/utils/date";
+import { orderStatusLabel } from "@/lib/utils/order-status";
 
 const STATUS_STEPS: AdminOrderStatus[] = [
   "Placed",
@@ -74,6 +77,7 @@ export default function OrderDetailPage() {
   }
 
   const currentStepIndex = getStepIndex(order.status);
+  const orderAmount = (amount: number) => formatINR(amount, order.orderType === "bulk" ? 2 : 0);
   const ret = order.returnRequest;
   const openReturnId = ret && !["rejected", "refunded"].includes(ret.status) ? ret.id : null;
 
@@ -103,7 +107,16 @@ export default function OrderDetailPage() {
             </div>
             <div className="flex items-center gap-3 mt-1">
               <h1 className="text-text-primary font-semibold text-xl">{order.id}</h1>
-              <StatusChip status={order.status} size="md" />
+              <StatusChip status={orderStatusLabel(order)} size="md" />
+              {order.orderType === "bulk" && <BulkBadge size="md" />}
+              {order.isTest && (
+                <span
+                  title="Test Mode order: never shipped, not counted in revenue"
+                  className="text-[11px] font-bold px-2 py-0.5 rounded-pill bg-warning text-white"
+                >
+                  TEST{order.testGateway ? " · no real money" : " · LIVE money"}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -181,8 +194,8 @@ export default function OrderDetailPage() {
                       )}
                     </td>
                     <td className="px-3 text-center text-text-secondary text-sm">{item.qty}</td>
-                    <td className="px-3 text-right text-text-secondary text-sm">{formatINR(item.unitPrice)}</td>
-                    <td className="px-3 text-right text-text-primary font-semibold text-sm">{formatINR(item.total)}</td>
+                    <td className="px-3 text-right text-text-secondary text-sm">{orderAmount(item.unitPrice)}</td>
+                    <td className="px-3 text-right text-text-primary font-semibold text-sm">{orderAmount(item.total)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -192,24 +205,24 @@ export default function OrderDetailPage() {
               <div className="flex justify-between text-sm">
                 <span className="text-text-secondary">Items Subtotal</span>
                 <span className="text-text-primary">
-                  {formatINR(order.items.reduce((s, i) => s + i.total, 0))}
+                  {orderAmount(order.items.reduce((s, i) => s + i.total, 0))}
                 </span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-text-secondary">Delivery Charge</span>
                 <span className="text-text-primary">
-                  {(order.deliveryCharge ?? 0) === 0 ? "FREE" : formatINR(order.deliveryCharge ?? 0)}
+                  {(order.deliveryCharge ?? 0) === 0 ? "FREE" : orderAmount(order.deliveryCharge ?? 0)}
                 </span>
               </div>
               {(order.discount ?? 0) > 0 && (
                 <div className="flex justify-between text-sm">
-                  <span className="text-text-secondary">Discount</span>
-                  <span className="text-success">−{formatINR(order.discount ?? 0)}</span>
+                  <span className="text-text-secondary">{order.orderType === "bulk" ? "Bulk discount" : "Discount"}</span>
+                  <span className="text-success">−{orderAmount(order.discount ?? 0)}</span>
                 </div>
               )}
               <div className="flex justify-between font-semibold text-base pt-2 border-t border-divider">
                 <span className="text-text-primary">Total</span>
-                <span className="text-text-primary">{formatINR(order.total)}</span>
+                <span className="text-text-primary">{orderAmount(order.total)}</span>
               </div>
             </div>
           </div>
@@ -276,6 +289,8 @@ export default function OrderDetailPage() {
               )}
             </div>
           </div>
+
+          <BulkOrderCard order={order} />
 
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
@@ -394,6 +409,8 @@ export default function OrderDetailPage() {
             </div>
           </div>
 
+          <RefundsCard order={order} orderKey={orderId} />
+
           <ShipmentCard order={order} orderKey={orderId} />
 
           <InvoiceCard order={order} />
@@ -427,6 +444,7 @@ export default function OrderDetailPage() {
         currentStatus={order.status}
         orderId={order.id}
         openReturnId={openReturnId}
+        currentEta={order.expectedDeliveryAt}
       />
     </div>
   );

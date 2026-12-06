@@ -7,7 +7,9 @@ import axios, {
 } from "axios";
 
 import { API_BASE_URL } from "./config";
-import { clearAdminSession, refreshCookie, tokenCookie } from "./cookies";
+import { adminTokenStore, clearAdminSession, refreshCookie, tokenCookie } from "./cookies";
+import { createSessionRefresher } from "./session-core";
+import type { IssuedTokens, RefreshCallError } from "./session-core";
 
 /**
  * Backend success envelope (admin):
@@ -69,8 +71,15 @@ function buildClient(): AxiosInstance {
   });
 
   instance.interceptors.request.use(
-    (config: InternalAxiosRequestConfig) => {
-      const token = tokenCookie.read();
+    async (config: InternalAxiosRequestConfig) => {
+      let token = tokenCookie.read();
+      // Access cookie gone but the session is still there (e.g. a cookie
+      // written by an older build with a 15-minute lifetime): renew first
+      // instead of sending an unauthenticated request.
+      if (!token && refreshCookie.read() && !isAuthUrl(config.url)) {
+        const outcome = await refreshAdminSession();
+        if (outcome.kind === "ok") token = outcome.accessToken;
+      }
       if (token) {
         if (!config.headers) config.headers = new AxiosHeaders();
         (config.headers as AxiosHeaders).set("Authorization", `Bearer ${token}`);
@@ -86,20 +95,22 @@ function buildClient(): AxiosInstance {
         | (InternalAxiosRequestConfig & { __retried?: boolean })
         | undefined;
       const status = error.response?.status ?? 0;
-      const isAuthCall =
-        original?.url?.includes("/admin/auth/login") ||
-        original?.url?.includes("/admin/auth/refresh");
+      const isAuthCall = isAuthUrl(original?.url);
 
       if (status === 401 && original && !original.__retried && !isAuthCall) {
-        const refreshed = await tryRefresh();
-        if (refreshed) {
+        const outcome = await refreshAdminSession();
+        if (outcome.kind === "ok") {
           original.__retried = true;
           if (!original.headers) original.headers = new AxiosHeaders();
-          (original.headers as AxiosHeaders).set("Authorization", `Bearer ${refreshed}`);
+          (original.headers as AxiosHeaders).set("Authorization", `Bearer ${outcome.accessToken}`);
           return instance.request(original);
         }
-        clearAdminSession();
-        onSessionExpiredHandler?.();
+        // Only a session the server actually ended logs the admin out. If the
+        // server was just unreachable, the request fails and the session stays.
+        if (outcome.kind === "rejected") {
+          clearAdminSession();
+          onSessionExpiredHandler?.();
+        }
       }
 
       const payload = error.response?.data;
@@ -128,27 +139,31 @@ export function api(): AxiosInstance {
   return _client;
 }
 
-/** Bare axios for the refresh call so we don't recurse through interceptors. */
-async function tryRefresh(): Promise<string | null> {
-  const refreshToken = refreshCookie.read();
-  if (!refreshToken) return null;
-  try {
-    const resp = await axios.post<ApiEnvelope<{ accessToken: string; refreshToken: string; accessExpiresIn: number; refreshExpiresIn: number }>>(
-      `${API_BASE_URL}/admin/auth/refresh`,
-      { refreshToken },
-      { timeout: 15_000 },
-    );
-    const data = resp.data?.data;
-    if (!data?.accessToken) return null;
-    tokenCookie.write(data.accessToken, data.accessExpiresIn || 60 * 30);
-    if (data.refreshToken) {
-      refreshCookie.write(data.refreshToken, data.refreshExpiresIn || 60 * 60 * 24 * 7);
+const isAuthUrl = (url?: string) =>
+  Boolean(url?.includes("/admin/auth/login") || url?.includes("/admin/auth/refresh"));
+
+/**
+ * Renews the access token with the refresh token. Single-flight and tolerant
+ * of other tabs and slow servers — see session-core.ts. Bare axios so the
+ * call doesn't recurse through the interceptors.
+ */
+export const refreshAdminSession = createSessionRefresher({
+  store: adminTokenStore,
+  callRefresh: async (refreshToken) => {
+    try {
+      const resp = await axios.post<ApiEnvelope<IssuedTokens>>(
+        `${API_BASE_URL}/admin/auth/refresh`,
+        { refreshToken },
+        // Generous: a cold-starting server must not read as a dead session.
+        { timeout: 60_000, headers: { "x-platform": "admin-web" } },
+      );
+      return resp.data?.data;
+    } catch (err) {
+      const status = axios.isAxiosError(err) ? (err.response?.status ?? 0) : 0;
+      throw { status } satisfies RefreshCallError;
     }
-    return data.accessToken;
-  } catch {
-    return null;
-  }
-}
+  },
+});
 
 /** Unwraps `{ data: ... }` envelope and returns just the payload. */
 export async function get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {

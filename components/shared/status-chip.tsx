@@ -4,6 +4,7 @@ import { OrderStatus } from "@/lib/types/common";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   Placed:              { bg: "#EBF0FF", text: "#1C2951" },
+  "Awaiting payment":  { bg: "#FFF8E6", text: "#C47E10" },
   Confirmed:           { bg: "#FFF8E6", text: "#C47E10" },
   Packed:              { bg: "#FFF3D6", text: "#E8A020" },
   Dispatched:          { bg: "#2D4070", text: "#FFFFFF" },
@@ -18,6 +19,8 @@ const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   Blocked:             { bg: "#FDECEE", text: "#E63946" },
   Captured:            { bg: "#E8F5EE", text: "#2D9B4E" },
   Pending:             { bg: "#FFF8E6", text: "#C47E10" },
+  Processing:          { bg: "#FFF8E6", text: "#C47E10" },
+  "Processed by Razorpay": { bg: "#E8F5EE", text: "#2D9B4E" },
   Failed:              { bg: "#FDECEE", text: "#E63946" },
   Refunded:            { bg: "#F0F0F0", text: "#4F5369" },
   Approved:            { bg: "#E8F5EE", text: "#2D9B4E" },

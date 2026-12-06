@@ -32,6 +32,7 @@ import {
 import { COURIER_OPTIONS } from "@/lib/couriers";
 import { formatDate } from "@/lib/utils/date";
 import { formatINR } from "@/lib/utils/currency";
+import { refundStatusLabel } from "@/lib/utils/refund-status";
 
 const inputCls =
   "bg-surface-variant border border-divider rounded-input h-10 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full";
@@ -45,15 +46,30 @@ const when = (d?: string | null) =>
     ? `${formatDate(d)} · ${new Date(d).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`
     : null;
 
-/** The customer-visible path, in order. */
+const hasEvent = (r: AdminReturnRow, ...codes: string[]) => r.events.some((e) => codes.includes(e.code));
+
+/**
+ * The customer-visible path, in order. Each step is ticked only when it
+ * actually happened: a return refunded without a pickup (or a test order,
+ * which never gets a courier) must not show "Pickup Scheduled".
+ */
 const STEPS: { key: string; label: string; done: (r: AdminReturnRow) => boolean }[] = [
   { key: "requested", label: "Requested", done: () => true },
   { key: "approved", label: "Approved", done: (r) => r.status !== "requested" },
-  { key: "pickup", label: "Pickup Scheduled", done: (r) => Boolean(r.pickup?.awb) || ["picked", "item_received", "received", "refunded"].includes(r.status) },
-  { key: "picked", label: "Picked Up", done: (r) => ["picked", "item_received", "received", "refunded"].includes(r.status) || Boolean(r.pickup?.pickedAt) },
-  { key: "item_received", label: "Item Received", done: (r) => ["item_received"].includes(r.status) || Boolean(r.pickup?.deliveredAt) },
+  { key: "pickup", label: "Pickup Scheduled", done: (r) => Boolean(r.pickup?.scheduledAt || r.pickup?.awb) },
+  {
+    key: "picked",
+    label: "Picked Up",
+    done: (r) =>
+      ["picked", "item_received"].includes(r.status) || Boolean(r.pickup?.pickedAt) || hasEvent(r, "picked", "item_received"),
+  },
+  {
+    key: "item_received",
+    label: "Item Received",
+    done: (r) => r.status === "item_received" || Boolean(r.pickup?.deliveredAt) || hasEvent(r, "item_received"),
+  },
   { key: "received", label: "Refund Initiated", done: (r) => ["received", "refunded"].includes(r.status) },
-  { key: "refunded", label: "Refunded", done: (r) => r.status === "refunded" },
+  { key: "refunded", label: "Refund Processed", done: (r) => r.status === "refunded" },
 ];
 
 function Section({ icon: Icon, title, children }: { icon: typeof Truck; title: string; children: React.ReactNode }) {
@@ -141,6 +157,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
     }
   };
 
+  const isTest = Boolean(r?.isTest);
   const can = (a: AdminReturnRow["actions"][number]) => Boolean(r?.actions.includes(a));
 
   const onRefund = async () => {
@@ -273,6 +290,9 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                   {r.status === "requested" ? "Approve the return to arrange a pickup." : r.status === "rejected" ? "—" : "No pickup booked yet."}
                 </p>
               )}
+              {isTest && (
+                <p className="text-warning text-xs font-medium mt-1">Test order — no courier. Mark the steps by hand.</p>
+              )}
               {r.pickup?.error && !r.pickup.awb && (
                 <div className="mt-2">
                   <Note tone="error">Shiprocket: {r.pickup.error}</Note>
@@ -280,7 +300,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
               )}
 
               <div className="flex flex-wrap gap-2 mt-3">
-                {can("book_pickup") && (
+                {can("book_pickup") && !isTest && (
                   <button
                     className={btnPrimary}
                     disabled={busy}
@@ -385,20 +405,26 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
               <div key={x.id} className="rounded-card bg-surface-variant px-3 py-2 mb-2 text-sm">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold">{formatINR(x.amount)}</span>
-                  <StatusChip
-                    status={x.status === "processed" ? "Refunded" : x.status === "failed" ? "Failed" : "Pending"}
-                  />
+                  <StatusChip status={refundStatusLabel(x.status, x.method)} />
                 </div>
                 <p className="text-text-secondary text-xs mt-0.5">
                   {x.method === "razorpay" ? "Razorpay → customer's original payment" : "Manual (UPI / bank)"}
                   {x.reference ? ` · ref ${x.reference}` : ""}
                   {x.createdAt ? ` · ${when(x.createdAt)}` : ""}
                 </p>
+                {x.status === "processed" && x.bankReference && (
+                  <p className="text-text-secondary text-xs mt-0.5">
+                    Bank reference (RRN): <span className="font-mono">{x.bankReference}</span>
+                  </p>
+                )}
+                {x.status === "processed" && x.method === "razorpay" && (
+                  <p className="text-text-tertiary text-xs mt-0.5">Reaches the customer&apos;s bank in 5–7 working days.</p>
+                )}
                 {x.failureReason && <p className="text-error text-xs mt-0.5">Failed: {x.failureReason}</p>}
                 {x.status === "pending" && (
                   <p className="text-text-tertiary text-xs mt-0.5">
-                    Razorpay is processing it (usually minutes; reaches the customer in 5–7 working days). It turns
-                    Refunded automatically.
+                    Razorpay is processing it (usually minutes; reaches the customer in 5–7 working days). The status
+                    is re-checked automatically and turns Processed by Razorpay.
                   </p>
                 )}
               </div>
@@ -461,7 +487,19 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
           {(can("approve") || can("reject")) && (
             <div className="rounded-card border border-divider p-4 space-y-3">
               <div className="flex flex-wrap gap-2">
-                {can("approve") && (
+                {can("approve") && isTest && (
+                  <>
+                    <button
+                      className={btnPrimary}
+                      disabled={busy}
+                      onClick={() => run("Return approved", () => approve.mutateAsync({ schedulePickup: false }))}
+                    >
+                      Approve
+                    </button>
+                    <span className="self-center text-xs text-warning font-medium">Test order — no courier</span>
+                  </>
+                )}
+                {can("approve") && !isTest && (
                   <>
                     <button
                       className={btnPrimary}

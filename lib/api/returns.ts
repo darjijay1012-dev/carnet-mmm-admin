@@ -62,6 +62,8 @@ export interface AdminRefund {
   method: "razorpay" | "manual" | "wallet" | null;
   status: "pending" | "processed" | "failed";
   providerRefundId?: string | null;
+  /** Bank reference (RRN / ARN) from Razorpay once processed, when known. */
+  bankReference?: string | null;
   reference?: string | null;
   failureReason?: string | null;
   createdAt?: string;
@@ -106,6 +108,8 @@ export interface AdminReturnRow {
   requestedAt: string;
   resolvedAt?: string | null;
   imagesUrls?: string[];
+  /** Admin Test Mode order: never shipped, so no courier pickup. */
+  isTest?: boolean;
 }
 
 export interface ReturnsListArgs {

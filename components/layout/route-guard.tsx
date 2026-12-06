@@ -3,25 +3,46 @@
 import { useRouter } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
 
-import { tokenCookie } from "@/lib/api/cookies";
+import { refreshAdminSession } from "@/lib/api/client";
+import { refreshCookie, tokenCookie } from "@/lib/api/cookies";
 
 /**
- * Bounces unauthenticated visitors back to /login.
- * Pure client-side check (no JWT validation) — the axios 401 interceptor
- * handles expired tokens server-side.
+ * Bounces visitors with no admin session back to /login.
+ *
+ * A missing access cookie alone is not "logged out": if the refresh token is
+ * still there the session is renewed here first. Only a session the server
+ * rejects, or no session at all, goes to /login. If the server can't be
+ * reached the page renders and its requests show the error — the admin is not
+ * signed out by a network blip.
  */
 export function AdminRouteGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [allowed, setAllowed] = useState<boolean | null>(null);
 
   useEffect(() => {
-    const token = tokenCookie.read();
-    if (!token) {
+    let cancelled = false;
+    const deny = () => {
+      if (cancelled) return;
       router.replace("/login");
       setAllowed(false);
+    };
+
+    if (tokenCookie.read()) {
+      setAllowed(true);
       return;
     }
-    setAllowed(true);
+    if (!refreshCookie.read()) {
+      deny();
+      return;
+    }
+    refreshAdminSession().then((outcome) => {
+      if (cancelled) return;
+      if (outcome.kind === "rejected") deny();
+      else setAllowed(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   if (allowed === null) {

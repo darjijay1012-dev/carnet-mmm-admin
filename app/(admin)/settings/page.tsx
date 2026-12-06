@@ -228,6 +228,7 @@ function TextArea({
   onChange,
   rows = 3,
   placeholder,
+  maxLength,
   hint,
   disabled,
 }: {
@@ -236,6 +237,7 @@ function TextArea({
   onChange: (v: string) => void;
   rows?: number;
   placeholder?: string;
+  maxLength?: number;
   hint?: React.ReactNode;
   disabled?: boolean;
 }) {
@@ -243,6 +245,8 @@ function TextArea({
     <div className={disabled ? "opacity-50" : undefined}>
       <Label>{label}</Label>
       <textarea
+        aria-label={label}
+        maxLength={maxLength}
         rows={rows}
         value={value}
         disabled={disabled}
@@ -283,6 +287,7 @@ function NumField({
       <Label>{label}</Label>
       <input
         type="number"
+        aria-label={label}
         inputMode={step && step < 1 ? "decimal" : "numeric"}
         min={min}
         step={step}
@@ -359,6 +364,9 @@ function TestButton({ label, pending, onClick }: { label: string; pending: boole
 }
 
 const SERVER_ENV_NOTE = "Credentials are environment variables on the server (Render → Environment), not stored here.";
+
+/** Rounds to 3 decimals (chargeable-weight maths). */
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 export default function SettingsPage() {
   const [tab, setTab] = useState<Tab>("general");

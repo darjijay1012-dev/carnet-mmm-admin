@@ -15,6 +15,7 @@ import {
   Settings,
   LogOut,
   KeyRound,
+  FilePlus2,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -30,12 +31,16 @@ import {
   useNotificationFeedUnreadCount,
 } from "@/lib/api/notifications";
 
+import { NewBillModal } from "@/components/features/bulk-orders/new-bill-modal";
+
 import { ChangePasswordModal } from "./change-password-modal";
+import { TestModeButton } from "./test-mode";
 
 const PAGE_TITLES: Record<string, string> = {
   "/dashboard": "Good morning, Murtuza 👋",
   "/analytics": "Revenue Analytics",
   "/orders": "All Orders",
+  "/bulk-orders": "Bulk Orders",
   "/delivery": "Delivery Tracking",
   "/returns": "Returns & Refunds",
   "/products": "Products",
@@ -58,6 +63,7 @@ const PAGE_TITLES: Record<string, string> = {
 const PAGE_SUBTITLES: Record<string, string> = {
   "/analytics": "Performance overview for Carnet MMM",
   "/orders": "Manage and track every order",
+  "/bulk-orders": "Bulk requests from the app and bills you create: price, invoice, send and record payment",
   "/delivery": "Live status of dispatched and in-transit orders",
   "/returns": "Return requests and refunds",
   "/products": "Your full product catalogue",
@@ -250,6 +256,24 @@ function NotificationBell() {
   );
 }
 
+/** "Generate new bill": bulk bill for an existing or new customer. */
+function NewBillButton() {
+  const { can } = useCan();
+  const [open, setOpen] = useState(false);
+  if (!can("orders:write")) return null;
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1.5 bg-primary text-white font-medium text-sm rounded-button h-10 px-4 hover:opacity-90 transition-opacity whitespace-nowrap"
+      >
+        <FilePlus2 className="w-4 h-4" /> Generate new bill
+      </button>
+      <NewBillModal open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
 function ProfileMenu() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -342,6 +366,7 @@ export function TopBar() {
 
   const getTitle = () => {
     if (pathname.startsWith("/orders/")) return "Order Detail";
+    if (pathname.startsWith("/bulk-orders/")) return "Bulk Request";
     if (pathname.startsWith("/products/") && pathname !== "/products/new") return "Edit Product";
     return PAGE_TITLES[pathname] ?? "Admin Panel";
   };
@@ -351,6 +376,7 @@ export function TopBar() {
       return liveDate ? `${liveDate} — Here's what's happening today.` : "";
     }
     if (pathname.startsWith("/orders/")) return "Order details and timeline";
+    if (pathname.startsWith("/bulk-orders/")) return "Quote, GST invoice, sending and payment for one customer";
     return PAGE_SUBTITLES[pathname] ?? "";
   };
 
@@ -367,6 +393,8 @@ export function TopBar() {
       </div>
       <div className="flex items-center gap-3 flex-shrink-0">
         <SearchInput placeholder="Search orders, customers..." width="w-[280px]" />
+        <NewBillButton />
+        <TestModeButton />
         <NotificationBell />
         <ProfileMenu />
       </div>

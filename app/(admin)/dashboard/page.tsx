@@ -11,6 +11,7 @@ import {
 import { KpiCard } from "@/components/shared/kpi-card";
 import { SectionHeader } from "@/components/shared/section-header";
 import { StatusChip } from "@/components/shared/status-chip";
+import { orderStatusLabel } from "@/lib/utils/order-status";
 import { EmptyState } from "@/components/shared/empty-state";
 import { RevenueLineChart } from "@/components/charts/revenue-line-chart";
 import { CategoryDonutChart } from "@/components/charts/category-donut-chart";
@@ -181,7 +182,7 @@ export default function DashboardPage() {
                       <td className="px-3 text-sm font-medium text-primary">{order.id}</td>
                       <td className="px-3 text-sm text-text-primary">{order.customer}</td>
                       <td className="px-3 text-sm font-semibold text-text-primary">{formatINR(order.total)}</td>
-                      <td className="px-3"><StatusChip status={order.status} /></td>
+                      <td className="px-3"><StatusChip status={orderStatusLabel(order)} /></td>
                       <td className="px-3">
                         <Link href={`/orders/${order.id}`}>
                           <button className="text-text-tertiary hover:text-text-primary transition-colors p-1 rounded-lg hover:bg-surface-variant">

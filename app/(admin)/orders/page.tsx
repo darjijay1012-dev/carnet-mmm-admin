@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import { SearchInput } from "@/components/shared/search-input";
 import { StatusChip } from "@/components/shared/status-chip";
 import { DataTable } from "@/components/shared/data-table";
+import { BulkBadge } from "@/components/features/orders/bulk-order-card";
 import { ModalWrapper } from "@/components/shared/modal-wrapper";
 import {
   ADMIN_ORDER_STATUSES,
@@ -21,6 +22,7 @@ import {
 } from "@/lib/api/orders";
 import { formatINR } from "@/lib/utils/currency";
 import { formatDate } from "@/lib/utils/date";
+import { orderStatusLabel } from "@/lib/utils/order-status";
 
 type FilterTab = "All" | AdminOrderStatus;
 
@@ -159,6 +161,15 @@ export default function OrdersPage() {
           onClick={(e) => e.stopPropagation()}
         >
           {row.original.id}
+          {row.original.orderType === "bulk" && <BulkBadge />}
+          {row.original.isTest && (
+            <span
+              title="Test Mode order: never shipped, not counted in revenue"
+              className="ml-1.5 align-middle text-[10px] font-bold px-1.5 py-0.5 rounded-pill bg-warning text-white"
+            >
+              TEST
+            </span>
+          )}
         </Link>
       ),
     },
@@ -195,7 +206,7 @@ export default function OrdersPage() {
       accessorKey: "total",
       header: "Amount",
       cell: ({ row }) => (
-        <span className="text-text-primary font-semibold text-sm">{formatINR(row.original.total)}</span>
+        <span className="text-text-primary font-semibold text-sm">{formatINR(row.original.total, row.original.orderType === "bulk" ? 2 : 0)}</span>
       ),
     },
     {
@@ -208,7 +219,7 @@ export default function OrdersPage() {
     {
       accessorKey: "status",
       header: "Status",
-      cell: ({ row }) => <StatusChip status={row.original.status} />,
+      cell: ({ row }) => <StatusChip status={orderStatusLabel(row.original)} />,
     },
     {
       id: "actions",

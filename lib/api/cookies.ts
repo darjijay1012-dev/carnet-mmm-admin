@@ -1,4 +1,5 @@
 import { ADMIN_REFRESH_COOKIE, ADMIN_TOKEN_COOKIE } from "./config";
+import type { TokenStore } from "./session-core";
 
 const isBrowser = () => typeof document !== "undefined";
 
@@ -46,3 +47,12 @@ export function clearAdminSession() {
   tokenCookie.clear();
   refreshCookie.clear();
 }
+
+/** The cookie pair as the store session-core.ts works against. */
+export const adminTokenStore: TokenStore = {
+  readAccess: tokenCookie.read,
+  readRefresh: refreshCookie.read,
+  writeAccess: tokenCookie.write,
+  writeRefresh: refreshCookie.write,
+  clear: clearAdminSession,
+};

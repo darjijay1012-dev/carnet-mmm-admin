@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { clearAdminSession, refreshCookie, tokenCookie } from "./cookies";
+import { adminTokenStore, clearAdminSession, refreshCookie } from "./cookies";
+import { storeTokens } from "./session-core";
 import { get, post } from "./client";
 
 export interface AdminUser {
@@ -34,11 +35,9 @@ export async function loginAdmin(input: {
   password: string;
 }): Promise<AdminUser> {
   const data = await post<LoginResponse>("/admin/auth/login", input);
-  tokenCookie.write(data.tokens.accessToken, data.tokens.accessExpiresIn || 60 * 30);
-  refreshCookie.write(
-    data.tokens.refreshToken,
-    data.tokens.refreshExpiresIn || 60 * 60 * 24 * 7,
-  );
+  // Both cookies live for the whole session (2 days), not the 15-minute
+  // access token — see session-core.ts.
+  storeTokens(adminTokenStore, data.tokens);
   return data.user;
 }
 
