@@ -109,7 +109,7 @@ function JobRow({ job }: { job: AutomationJob }) {
     try {
       const r = await run.mutateAsync(job.key);
       if (r.status === "failed") toast.error(r.error ?? "Job failed");
-      else if (r.status === "skipped") toast("Already running — skipped");
+      else if (r.status === "skipped") toast("This job is already running — try again when it finishes");
       else toast.success(`${job.title}: ${r.affected} affected`);
     } catch (err) {
       toast.error((err as Error).message);

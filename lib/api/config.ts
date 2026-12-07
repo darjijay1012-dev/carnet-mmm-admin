@@ -8,9 +8,18 @@
  *
  * Override with NEXT_PUBLIC_API_BASE_URL / NEXT_PUBLIC_API_PREFIX env vars.
  */
-const host =
-  process.env.NEXT_PUBLIC_API_BASE_URL ??
-  "https://carnet-mmm-backend.onrender.com";
+// No hardcoded production fallback: a baked-in host keeps "working" after the
+// backend moves (Render → Railway) and then fails silently once the old host
+// is switched off. Production builds must name the API explicitly (Vercel →
+// Settings → Environment Variables); local dev defaults to this machine.
+const configuredHost = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+if (!configuredHost && process.env.NODE_ENV === "production") {
+  throw new Error(
+    "NEXT_PUBLIC_API_BASE_URL is not set. Set it to the backend origin " +
+      "(e.g. https://api.example.com) in the hosting provider's environment variables and rebuild.",
+  );
+}
+const host = configuredHost || "http://localhost:4000";
 const prefix = process.env.NEXT_PUBLIC_API_PREFIX ?? "/v1";
 
 export const API_HOST = host.replace(/\/$/, "");
