@@ -349,6 +349,29 @@ function Warning({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** A server URL to paste into a third-party dashboard, with a Copy button. */
+function CopyUrl({ url }: { url: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <code className="flex-1 text-[12px] font-mono bg-surface border border-divider rounded-input px-2 py-1.5 truncate">
+        {url}
+      </code>
+      <button
+        type="button"
+        onClick={() => {
+          navigator.clipboard.writeText(url).then(
+            () => toast.success("Webhook URL copied"),
+            () => toast.error("Couldn't copy"),
+          );
+        }}
+        className="border border-divider text-text-secondary text-xs rounded-button h-8 px-3 hover:bg-surface"
+      >
+        Copy
+      </button>
+    </div>
+  );
+}
+
 function TestButton({ label, pending, onClick }: { label: string; pending: boolean; onClick: () => void }) {
   return (
     <button
@@ -707,6 +730,20 @@ export default function SettingsPage() {
             {integrations?.razorpay.mode === "test" && (
               <Warning>Razorpay is in <b>TEST</b> mode — customers cannot make real payments.</Warning>
             )}
+            <div className="rounded-card border border-divider bg-surface-variant px-3.5 py-2.5">
+              <p className="text-[11px] uppercase tracking-wide text-text-tertiary font-medium mb-1">
+                Payment webhook
+              </p>
+              <p className="text-[12px] text-text-secondary mb-1.5">
+                In Razorpay → Settings → Webhooks (live and test mode), the webhook URL must be exactly this. If the
+                backend has moved to a new address, update it there too, or paid orders will not be confirmed
+                automatically:
+              </p>
+              <CopyUrl url={`${API_BASE_URL}/webhooks/razorpay`} />
+              <p className="text-[11px] text-text-tertiary mt-1.5">
+                Use the same secret as RAZORPAY_WEBHOOK_SECRET (or RAZORPAY_TEST_WEBHOOK_SECRET for test mode).
+              </p>
+            </div>
             <TestButton
               label="Test Razorpay"
               pending={testRzp.isPending}
@@ -991,23 +1028,7 @@ export default function SettingsPage() {
                 In Shiprocket → Settings → API → Webhooks, add this URL so status changes arrive instantly instead of
                 on the 30-minute sync:
               </p>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 text-[12px] font-mono bg-surface border border-divider rounded-input px-2 py-1.5 truncate">
-                  {`${API_BASE_URL}/webhooks/shiprocket`}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(`${API_BASE_URL}/webhooks/shiprocket`).then(
-                      () => toast.success("Webhook URL copied"),
-                      () => toast.error("Couldn't copy"),
-                    );
-                  }}
-                  className="border border-divider text-text-secondary text-xs rounded-button h-8 px-3 hover:bg-surface"
-                >
-                  Copy
-                </button>
-              </div>
+              <CopyUrl url={`${API_BASE_URL}/webhooks/shiprocket`} />
               <p className="text-[11px] text-text-tertiary mt-1.5">
                 If SHIPROCKET_WEBHOOK_SECRET is set on the server, enter the same value as the webhook token.
               </p>
