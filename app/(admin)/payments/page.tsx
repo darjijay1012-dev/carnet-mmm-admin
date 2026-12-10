@@ -11,6 +11,7 @@ import { StatusChip } from "@/components/shared/status-chip";
 import {
   AdminPaymentRow,
   exportPayments,
+  PaymentMethod,
   PaymentStatus,
   useAdminPayments,
 } from "@/lib/api/payments";
@@ -29,7 +30,7 @@ function statusLabel(s: PaymentStatus): string {
 
 export default function PaymentsPage() {
   const [status, setStatus] = useState<PaymentStatus | "all">("all");
-  const [method, setMethod] = useState<AdminPaymentRow["method"] | "all">("all");
+  const [method, setMethod] = useState<PaymentMethod | "all">("all");
   const [search, setSearch] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -50,6 +51,10 @@ export default function PaymentsPage() {
   const meta = data?.meta;
 
   const handleExport = async () => {
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      toast.error("The start date is after the end date");
+      return;
+    }
     setExporting(true);
     try {
       await exportPayments(filters);
@@ -162,7 +167,7 @@ export default function PaymentsPage() {
         <select
           value={method}
           onChange={(e) => {
-            setMethod(e.target.value as AdminPaymentRow["method"] | "all");
+            setMethod(e.target.value as PaymentMethod | "all");
             setPage(1);
           }}
           className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
@@ -172,12 +177,16 @@ export default function PaymentsPage() {
           <option value="Card">Card</option>
           <option value="Netbanking">Netbanking</option>
           <option value="Wallet">Wallet</option>
+          <option value="EMI">EMI</option>
+          <option value="Pay Later">Pay Later</option>
           <option value="COD">COD</option>
         </select>
         <div className="flex items-center gap-2 bg-surface-variant rounded-input px-3 h-9 text-xs text-text-secondary">
           <input
             type="date"
+            aria-label="From date"
             value={dateFrom}
+            max={dateTo || undefined}
             onChange={(e) => {
               setDateFrom(e.target.value);
               setPage(1);
@@ -187,7 +196,9 @@ export default function PaymentsPage() {
           <span>→</span>
           <input
             type="date"
+            aria-label="To date"
             value={dateTo}
+            min={dateFrom || undefined}
             onChange={(e) => {
               setDateTo(e.target.value);
               setPage(1);

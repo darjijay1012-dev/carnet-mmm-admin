@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 
 import { StatusChip } from "@/components/shared/status-chip";
 import { EmptyState } from "@/components/shared/empty-state";
+import { QueryError } from "@/components/shared/query-error";
 import {
   AdminReview,
   ReviewStatus,
@@ -99,7 +100,7 @@ export default function ReviewsPage() {
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>("all");
   const [page, setPage] = useState(1);
 
-  const { data, isLoading } = useAdminReviews({
+  const { data, isLoading, isError, error, refetch, isFetching } = useAdminReviews({
     status: statusFilter,
     rating: ratingFilter === "all" ? undefined : Number(ratingFilter),
     page,
@@ -157,6 +158,15 @@ export default function ReviewsPage() {
       {isLoading && rows.length === 0 ? (
         <div className="py-16 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
           <Loader2 className="w-4 h-4 animate-spin" /> Loading reviews…
+        </div>
+      ) : isError && rows.length === 0 ? (
+        <div className="bg-surface rounded-card shadow-card">
+          <QueryError
+            title="Couldn't load reviews"
+            detail={(error as Error)?.message}
+            onRetry={() => refetch()}
+            retrying={isFetching}
+          />
         </div>
       ) : rows.length === 0 ? (
         <div className="bg-surface rounded-card shadow-card p-12">

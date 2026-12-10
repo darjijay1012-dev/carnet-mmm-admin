@@ -22,33 +22,77 @@ interface RangeArgs {
   to?: string;
 }
 
+/** "7d" → "7D": the older backend reads only `period`, the newer one `range`/`from`/`to`. */
+const PERIOD_FOR_RANGE: Partial<Record<AnalyticsRange, string>> = { "7d": "7D", "30d": "30D", "90d": "90D" };
+
 function rangeParams(args: RangeArgs | undefined): Record<string, string> {
   if (!args) return {};
   const params: Record<string, string> = {};
   if (args.range) params.range = args.range;
+  const period = args.range ? PERIOD_FOR_RANGE[args.range] : undefined;
+  if (period) params.period = period;
   if (args.from) params.from = args.from;
   if (args.to) params.to = args.to;
   return params;
+}
+
+/** "+12%" / "-3.5% vs yesterday" → 12 / -3.5; numbers pass through. */
+export function parseTrend(v: unknown): number | undefined {
+  if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
+  if (typeof v !== "string") return undefined;
+  const m = v.match(/[-+]?\d+(\.\d+)?/);
+  return m ? Number(m[0]) : undefined;
 }
 
 export interface AnalyticsKpis {
   totalRevenue: number;
   ordersCount: number;
   averageOrderValue: number;
-  customersAcquired: number;
-  refundedAmount: number;
-  conversionRate: number;
+  /** New sign-ups in the range; undefined when the server doesn't report it. */
+  customersAcquired?: number;
+  /** % of ordering customers who ordered more than once in the range. */
+  returningCustomers?: number;
   revenueDelta?: number;
   ordersDelta?: number;
   aovDelta?: number;
   customersDelta?: number;
 }
 
+/** analytics.service.js `kpis`: older builds name the fields differently. */
+interface RawKpis {
+  totalRevenue?: number;
+  totalOrders?: number;
+  ordersCount?: number;
+  avgOrderValue?: number;
+  averageOrderValue?: number;
+  customersAcquired?: number;
+  returningCustomers?: number;
+  revenueDelta?: number;
+  ordersDelta?: number;
+  aovDelta?: number;
+  customersDelta?: number;
+  trends?: { revenue?: string; orders?: string; aov?: string };
+}
+
 export function useAnalyticsKpis(args?: RangeArgs) {
   return useQuery({
     queryKey: ["analytics", "kpis", args],
-    queryFn: () =>
-      get<AnalyticsKpis>("/admin/analytics/kpis", { params: rangeParams(args) }),
+    queryFn: async (): Promise<AnalyticsKpis> => {
+      const k = await get<RawKpis>("/admin/analytics/kpis", {
+        params: { ...rangeParams(args), compare: "true" },
+      });
+      return {
+        totalRevenue: Number(k.totalRevenue ?? 0),
+        ordersCount: Number(k.ordersCount ?? k.totalOrders ?? 0),
+        averageOrderValue: Number(k.averageOrderValue ?? k.avgOrderValue ?? 0),
+        customersAcquired: k.customersAcquired,
+        returningCustomers: k.returningCustomers,
+        revenueDelta: k.revenueDelta ?? parseTrend(k.trends?.revenue),
+        ordersDelta: k.ordersDelta ?? parseTrend(k.trends?.orders),
+        aovDelta: k.aovDelta ?? parseTrend(k.trends?.aov),
+        customersDelta: k.customersDelta,
+      };
+    },
     refetchInterval: 60_000,
   });
 }
@@ -60,13 +104,30 @@ export interface DailyRevenuePoint {
   previousRevenue?: number;
 }
 
+/** Older builds return `{ date, current, previous }`; newer ones add the names below. */
+interface RawDailyPoint {
+  date: string;
+  current?: number;
+  previous?: number;
+  revenue?: number;
+  orders?: number;
+  previousRevenue?: number;
+}
+
 export function useDailyRevenue(args?: RangeArgs) {
   return useQuery({
     queryKey: ["analytics", "daily-revenue", args],
-    queryFn: () =>
-      get<DailyRevenuePoint[]>("/admin/analytics/daily-revenue", {
-        params: rangeParams(args),
-      }),
+    queryFn: async () => {
+      const rows = await get<RawDailyPoint[]>("/admin/analytics/daily-revenue", {
+        params: { ...rangeParams(args), compare: "true" },
+      });
+      return (rows ?? []).map<DailyRevenuePoint>((r) => ({
+        date: r.date,
+        revenue: Number(r.revenue ?? r.current ?? 0),
+        orders: Number(r.orders ?? 0),
+        previousRevenue: r.previousRevenue ?? r.previous,
+      }));
+    },
   });
 }
 
@@ -90,6 +151,24 @@ export function useTopProducts(args?: RangeArgs & { limit?: number }) {
           ...(args?.limit ? { limit: String(args.limit) } : {}),
         },
       }),
+  });
+}
+
+export interface CustomerSplitRow {
+  name: "New" | "Returning" | string;
+  /** Share of ordering customers, %. */
+  value: number;
+  revenue: number;
+  /** Customer count; absent on older builds. */
+  count?: number;
+}
+
+/** New vs returning customers who ordered in the range. */
+export function useNewVsReturning(args?: RangeArgs) {
+  return useQuery({
+    queryKey: ["analytics", "new-vs-returning", args],
+    queryFn: () =>
+      get<CustomerSplitRow[]>("/admin/analytics/new-vs-returning", { params: rangeParams(args) }),
   });
 }
 
@@ -161,5 +240,5 @@ export function usePaymentSplit(args?: RangeArgs) {
  */
 export async function exportAnalytics(args: RangeArgs) {
   const filename = `carnet-analytics-${args.range ?? "custom"}-${Date.now()}.csv`;
-  await postDownload("/admin/analytics/export", args, filename);
+  await postDownload("/admin/analytics/export", rangeParams(args), filename);
 }

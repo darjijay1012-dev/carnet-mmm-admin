@@ -1,22 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { del, get, patch, post } from "./client";
+import { createWithSlug } from "./create-with-slug";
 
 export interface AdminCategorySubcategory {
   id: string;
   name: string;
   slug: string;
   productCount?: number;
-  imageUrl?: string | null;
+  icon?: string | null;
   active?: boolean;
+  sortOrder?: number;
 }
 
 export interface AdminCategory {
   id: string;
   name: string;
   slug: string;
-  description?: string | null;
-  imageUrl?: string | null;
+  icon?: string | null;
   active: boolean;
   sortOrder: number;
   productCount: number;
@@ -25,16 +26,17 @@ export interface AdminCategory {
 
 export interface CategoryDraft {
   name: string;
+  /** Leave out to derive it from the name. */
   slug?: string;
-  description?: string;
-  imageUrl?: string;
+  icon?: string;
   active?: boolean;
-  parentId?: string | null;
 }
+
+const CATEGORIES_KEY = ["admin", "categories"] as const;
 
 export function useAdminCategories() {
   return useQuery({
-    queryKey: ["admin", "categories"],
+    queryKey: CATEGORIES_KEY,
     queryFn: () => get<AdminCategory[]>("/admin/categories"),
   });
 }
@@ -43,9 +45,18 @@ export function useCreateCategory() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (draft: CategoryDraft) =>
-      post<AdminCategory>("/admin/categories", draft),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin", "categories"] }),
+      createWithSlug(draft, ({ slug }) => post<AdminCategory>("/admin/categories", { ...draft, slug }), "category"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CATEGORIES_KEY }),
+  });
+}
+
+/** Update any category; the id travels with the call so one hook serves every row. */
+export function useUpdateCategoryById() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...patchBody }: Partial<CategoryDraft> & { id: string }) =>
+      patch<AdminCategory>(`/admin/categories/${id}`, patchBody),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CATEGORIES_KEY }),
   });
 }
 
@@ -54,55 +65,95 @@ export function useUpdateCategory(id: string) {
   return useMutation({
     mutationFn: (patchBody: Partial<CategoryDraft>) =>
       patch<AdminCategory>(`/admin/categories/${id}`, patchBody),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin", "categories"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CATEGORIES_KEY }),
   });
 }
 
 export function useDeleteCategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) =>
-      del<{ deleted: boolean }>(`/admin/categories/${id}`),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin", "categories"] }),
+    mutationFn: (id: string) => del<{ deleted: boolean }>(`/admin/categories/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CATEGORIES_KEY }),
   });
 }
 
-/** Reorder uses PATCH per backend reality (guide said PUT — wrong). */
+/**
+ * Drag-and-drop reorder. The body is `{ order }` (API_SPEC §7.7); this used to
+ * send `{ ids }`, which the backend rejected, so the new order never saved.
+ */
 export function useReorderCategories() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (orderedIds: string[]) =>
-      patch<{ ok: boolean }>("/admin/categories/reorder", {
-        ids: orderedIds,
-      }),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin", "categories"] }),
+      patch<AdminCategory[]>("/admin/categories/reorder", { order: orderedIds }),
+    onMutate: async (orderedIds) => {
+      // Show the new order straight away; roll back if the save fails.
+      await qc.cancelQueries({ queryKey: CATEGORIES_KEY });
+      const previous = qc.getQueryData<AdminCategory[]>(CATEGORIES_KEY);
+      if (previous) {
+        const byId = new Map(previous.map((c) => [c.id, c]));
+        qc.setQueryData(
+          CATEGORIES_KEY,
+          orderedIds.map((id, i) => ({ ...byId.get(id)!, sortOrder: i })).filter((c) => c.id),
+        );
+      }
+      return { previous };
+    },
+    onError: (_e, _ids, ctx) => {
+      if (ctx?.previous) qc.setQueryData(CATEGORIES_KEY, ctx.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CATEGORIES_KEY }),
   });
 }
 
-export function useCreateSubcategory(parentId: string) {
+export interface SubcategoryDraft {
+  parentId: string;
+  name: string;
+  slug?: string;
+  active?: boolean;
+}
+
+/**
+ * The parent is part of each call, not of the hook: the modal lets the admin
+ * pick the parent after it opens, and a hook bound to the parent at render
+ * time posted to `/admin/categories//subcategories`.
+ */
+export function useCreateSubcategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (draft: { name: string; slug?: string; imageUrl?: string }) =>
-      post<AdminCategorySubcategory>(
-        `/admin/categories/${parentId}/subcategories`,
+    mutationFn: ({ parentId, ...draft }: SubcategoryDraft) =>
+      createWithSlug(
         draft,
+        ({ slug }) => post<AdminCategory>(`/admin/categories/${parentId}/subcategories`, { ...draft, slug }),
+        "subcategory",
       ),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin", "categories"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CATEGORIES_KEY }),
   });
 }
 
-export function useDeleteSubcategory(parentId: string) {
+export function useUpdateSubcategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (subId: string) =>
-      del<{ deleted: boolean }>(
-        `/admin/categories/${parentId}/subcategories/${subId}`,
-      ),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin", "categories"] }),
+    mutationFn: ({ parentId, id, ...body }: { parentId: string; id: string; name?: string; slug?: string }) =>
+      patch<AdminCategory>(`/admin/categories/${parentId}/subcategories/${id}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CATEGORIES_KEY }),
+  });
+}
+
+export function useToggleSubcategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ parentId, id, active }: { parentId: string; id: string; active: boolean }) =>
+      patch<AdminCategory>(`/admin/categories/${parentId}/subcategories/${id}/toggle`, { active }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CATEGORIES_KEY }),
+  });
+}
+
+export function useDeleteSubcategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ parentId, id }: { parentId: string; id: string }) =>
+      del<{ deleted: boolean }>(`/admin/categories/${parentId}/subcategories/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CATEGORIES_KEY }),
   });
 }

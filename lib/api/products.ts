@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 
 import { ApiEnvelope, ApiError, api, del, get, getPaged, patch, post } from "./client";
+import { createWithSlug } from "./create-with-slug";
 import { toApiStatus } from "./status-param";
 
 export interface AdminProductVariant {
@@ -22,8 +23,12 @@ export interface AdminProduct {
   name: string;
   brand: string;
   sku?: string | null;
+  /** Category display name. */
   category: string;
   subcategory?: string | null;
+  /** Ids behind `category` / `subcategory` (newer backends; may be absent). */
+  categoryId?: string | null;
+  subcategoryId?: string | null;
   description?: string;
   mrp: number;
   salePrice: number;
@@ -113,8 +118,11 @@ export interface ProductDraft {
   name: string;
   brand: string;
   sku?: string;
+  /** Leave out to derive it from the name. */
   slug?: string;
+  /** Category id (a name or slug is accepted too). */
   category: string;
+  /** Subcategory id; "" clears it. */
   subcategory?: string;
   description?: string;
   mrp: number;
@@ -138,7 +146,7 @@ export function useCreateProduct() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (draft: ProductDraft) =>
-      post<AdminProduct>("/admin/products", draft),
+      createWithSlug(draft, ({ slug }) => post<AdminProduct>("/admin/products", { ...draft, slug }), "product"),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "products"] }),
   });
 }
@@ -193,12 +201,11 @@ export async function importProductsCsv(file: File): Promise<{
 }> {
   const form = new FormData();
   form.append("file", file);
+  // No explicit Content-Type: the browser must add the multipart boundary.
   const resp = await api().post<ApiEnvelope<{
     imported: number;
     failed: number;
     errors: { row: number; field?: string; message: string }[];
-  }>>("/admin/products/import", form, {
-    headers: { "Content-Type": "multipart/form-data" },
-  });
+  }>>("/admin/products/import", form, { timeout: 120_000 });
   return resp.data.data;
 }

@@ -24,21 +24,62 @@ export interface AdminCustomer {
   avatarUrl?: string | null;
 }
 
+/** What the backend sends (customers.service.js → baseCustomer). */
+interface RawCustomer {
+  id: string;
+  name?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  city?: string | null;
+  pincode?: string | null;
+  joinDate?: string;
+  joinedAt?: string;
+  lastLoginAt?: string | null;
+  totalOrders?: number;
+  ordersCount?: number;
+  totalSpent?: number;
+  lifetimeValue?: number;
+  status?: string;
+  isBlocked?: boolean;
+  isVerified?: boolean;
+  avatarUrl?: string | null;
+}
+
+/**
+ * The table read `isBlocked` / `ordersCount` / `lifetimeValue` / `joinedAt`,
+ * but the backend sends `status` / `totalOrders` / `totalSpent` / `joinDate`:
+ * every customer showed as Active with "₹NaN" spent, and a blocked customer
+ * could never be unblocked. Accept either shape.
+ */
+function toCustomer(c: RawCustomer): AdminCustomer {
+  return {
+    id: c.id,
+    name: c.name ?? "—",
+    phone: c.phone ?? "",
+    email: c.email ?? null,
+    city: c.city ?? "",
+    pincode: c.pincode ?? null,
+    joinedAt: c.joinedAt ?? c.joinDate ?? "",
+    lastLoginAt: c.lastLoginAt ?? null,
+    ordersCount: Number(c.ordersCount ?? c.totalOrders ?? 0),
+    lifetimeValue: Number(c.lifetimeValue ?? c.totalSpent ?? 0),
+    isBlocked: c.isBlocked ?? c.status === "Blocked",
+    isVerified: Boolean(c.isVerified),
+    avatarUrl: c.avatarUrl ?? null,
+  };
+}
+
 export interface CustomersListArgs {
   search?: string;
   city?: string;
-  status?: "all" | "active" | "blocked" | "inactive";
+  status?: "all" | "active" | "blocked";
   page?: number;
   limit?: number;
   sort?: string;
 }
 
-/**
- * customers.validation.js enum is ["All", "Active", "Blocked"]. The UI also
- * offers "inactive", which the API has no member for, so that one is sent as
- * no filter rather than a value the request would 400 on.
- */
-const CUSTOMER_STATUS_UNSUPPORTED = ["inactive"] as const;
+/** customers.validation.js enum is ["All", "Active", "Blocked"]. */
+const CUSTOMER_STATUS_UNSUPPORTED = [] as const;
 
 const customerParams = (args: CustomersListArgs) => ({
   ...args,
@@ -48,10 +89,12 @@ const customerParams = (args: CustomersListArgs) => ({
 export function useAdminCustomers(args: CustomersListArgs) {
   return useQuery({
     queryKey: ["admin", "customers", args],
-    queryFn: () =>
-      getPaged<AdminCustomer[]>("/admin/customers", {
+    queryFn: async () => {
+      const env = await getPaged<RawCustomer[]>("/admin/customers", {
         params: customerParams(args),
-      }),
+      });
+      return { ...env, data: (env.data ?? []).map(toCustomer) };
+    },
     placeholderData: keepPreviousData,
   });
 }
@@ -60,17 +103,19 @@ export function useAdminCustomerDetail(id: string | null) {
   return useQuery({
     queryKey: ["admin", "customers", id],
     enabled: !!id,
-    queryFn: () => get<AdminCustomer>(`/admin/customers/${id}`),
+    queryFn: async () => toCustomer(await get<RawCustomer>(`/admin/customers/${id}`)),
   });
 }
 
 export function useToggleCustomerBlock() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id: string; block: boolean }) =>
-      patch<AdminCustomer>(`/admin/customers/${input.id}/status`, {
-        status: input.block ? "Blocked" : "Active",
-      }),
+    mutationFn: async (input: { id: string; block: boolean }) =>
+      toCustomer(
+        await patch<RawCustomer>(`/admin/customers/${input.id}/status`, {
+          status: input.block ? "Blocked" : "Active",
+        }),
+      ),
     onSuccess: (data) => {
       qc.setQueryData(["admin", "customers", data.id], data);
       qc.invalidateQueries({ queryKey: ["admin", "customers"] });

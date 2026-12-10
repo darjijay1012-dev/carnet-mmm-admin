@@ -33,15 +33,15 @@ export interface AdminBanner {
 
 export interface BannerDraft {
   title: string;
-  subtitle?: string;
+  subtitle?: string | null;
   /** Optional — without one the app draws a text hero over its own artwork. */
   imageUrl?: string | null;
-  ctaText?: string;
-  ctaUrl?: string;
+  ctaText?: string | null;
+  ctaUrl?: string | null;
   placement: BannerPlacement;
   active?: boolean;
   isDefault?: boolean;
-  startsAt?: string;
+  startsAt?: string | null;
   expiresAt?: string | null;
 }
 
@@ -80,12 +80,15 @@ export function useDeleteBanner() {
   });
 }
 
-/** Reorder uses PATCH per backend reality. */
+/**
+ * Reorder: PATCH with `{ order }` (banners.validation.js → reorderSchema). It
+ * used to send `{ ids }`, which failed with "Required", so the order never saved.
+ */
 export function useReorderBanners() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (orderedIds: string[]) =>
-      patch<{ ok: boolean }>("/admin/banners/reorder", { ids: orderedIds }),
+      patch<unknown>("/admin/banners/reorder", { order: orderedIds }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "banners"] }),
   });
 }

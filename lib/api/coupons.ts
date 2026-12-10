@@ -34,8 +34,8 @@ export interface CouponDraft {
   type: CouponType;
   value: number;
   minOrderValue?: number;
-  maxDiscount?: number;
-  usageLimit?: number;
+  maxDiscount?: number | null;
+  usageLimit?: number | null;
   perUserLimit?: number;
   startsAt?: string;
   expiresAt?: string;
