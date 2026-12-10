@@ -21,6 +21,7 @@ import {
 } from "@/lib/api/products";
 import { formatINR } from "@/lib/utils/currency";
 import { Switch } from "@/components/shared/switch";
+import { useCan } from "@/lib/hooks/use-can";
 
 function StockBadge({ stock, threshold }: { stock: number; threshold: number }) {
   if (stock === 0)
@@ -42,7 +43,7 @@ function StockBadge({ stock, threshold }: { stock: number; threshold: number }) 
   );
 }
 
-function StatusToggle({ product }: { product: AdminProduct }) {
+function StatusToggle({ product, disabled }: { product: AdminProduct; disabled?: boolean }) {
   const update = useUpdateProduct(product.id);
   const isActive = product.status === "Active";
 
@@ -57,11 +58,14 @@ function StatusToggle({ product }: { product: AdminProduct }) {
   };
 
   return (
-    <Switch checked={isActive} onChange={() => onToggle()} disabled={update.isPending} label="Product active" title={isActive ? "Deactivate product" : "Activate product"} />
+    <Switch checked={isActive} onChange={() => onToggle()} disabled={disabled || update.isPending} label="Product active" title={isActive ? "Deactivate product" : "Activate product"} />
   );
 }
 
 export default function ProductsPage() {
+  const { can } = useCan();
+  const canWrite = can("products:write");
+  const canDelete = can("products:delete");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [statusFilter, setStatusFilter] =
@@ -127,6 +131,7 @@ export default function ProductsPage() {
       "sku",
       "slug",
       "category",
+      "subcategory",
       "mrp",
       "salePrice",
       "stock",
@@ -136,7 +141,8 @@ export default function ProductsPage() {
       "Classmate Spiral Notebook A5",
       "Classmate",
       "CM-A5-001",
-      "classmate-spiral-notebook-a5",
+      "",
+      "School Stationery",
       "Notebooks",
       "120",
       "85",
@@ -227,7 +233,7 @@ export default function ProductsPage() {
       size: 130,
       cell: ({ row }) => (
         <div className="flex items-center gap-2 min-w-[110px]">
-          <StatusToggle product={row.original} />
+          <StatusToggle product={row.original} disabled={!canWrite} />
           <span className="text-xs text-text-secondary whitespace-nowrap">{row.original.status}</span>
         </div>
       ),
@@ -239,25 +245,29 @@ export default function ProductsPage() {
       cell: ({ row }) => (
         <div className="flex items-center gap-1">
           <Link href={`/products/${row.original.id}`} onClick={(e) => e.stopPropagation()}>
-            <button className="text-text-tertiary hover:text-primary transition-colors p-1.5 rounded" title="Edit">
+            <button className="text-text-tertiary hover:text-primary transition-colors p-1.5 rounded" title={canWrite ? "Edit" : "View"}>
               <Edit className="w-4 h-4" />
             </button>
           </Link>
-          <button
-            onClick={() => handleDuplicate(row.original)}
-            disabled={duplicate.isPending}
-            className="text-text-tertiary hover:text-accent transition-colors p-1.5 rounded"
-            title="Duplicate (POST /v1/admin/products/:id/duplicate)"
-          >
-            <Copy className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setToDelete(row.original)}
-            className="text-text-tertiary hover:text-error transition-colors p-1.5 rounded"
-            title="Delete"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          {canWrite && (
+            <button
+              onClick={() => handleDuplicate(row.original)}
+              disabled={duplicate.isPending}
+              className="text-text-tertiary hover:text-accent transition-colors p-1.5 rounded disabled:opacity-40"
+              title="Duplicate as a hidden draft"
+            >
+              <Copy className="w-4 h-4" />
+            </button>
+          )}
+          {canDelete && (
+            <button
+              onClick={() => setToDelete(row.original)}
+              className="text-text-tertiary hover:text-error transition-colors p-1.5 rounded"
+              title="Delete"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
         </div>
       ),
     },
@@ -293,19 +303,21 @@ export default function ProductsPage() {
           </button>
           <button
             onClick={() => fileInput.current?.click()}
-            disabled={importing}
+            disabled={importing || !canWrite}
             className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
             title="Bulk-insert products from a CSV file, then add images per product"
           >
             <Upload className="w-3.5 h-3.5" />
             {importing ? "Importing…" : "Import CSV"}
           </button>
+          {canWrite && (
           <Link href="/products/new">
             <button className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 transition-colors flex items-center gap-2">
               <Plus className="w-3.5 h-3.5" />
               Add New Product
             </button>
           </Link>
+          )}
         </div>
       </div>
 
@@ -313,7 +325,12 @@ export default function ProductsPage() {
         <div className="mb-4 flex items-center gap-3 bg-warning-surface rounded-input border-l-4 border-warning px-4 py-3">
           <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0" />
           <p className="text-text-primary text-sm flex-1">
-            <strong>{(lowStock.data ?? []).length} products need restocking</strong> —{" "}
+            <strong>
+              {(lowStock.data ?? []).length === 1
+                ? "1 product needs restocking"
+                : `${(lowStock.data ?? []).length} products need restocking`}
+            </strong>{" "}
+            —{" "}
             {(lowStock.data ?? []).slice(0, 3).map((p) => `${p.name} (${p.stock} left)`).join(", ")}
             {(lowStock.data ?? []).length > 3 ? "…" : ""}
           </p>

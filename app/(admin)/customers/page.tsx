@@ -57,7 +57,7 @@ function BlockButton({ customer }: { customer: AdminCustomer }) {
 export default function CustomersPage() {
   const [search, setSearch] = useState("");
   const [cityFilter, setCityFilter] = useState("");
-  const [status, setStatus] = useState<"all" | "active" | "blocked" | "inactive">("all");
+  const [status, setStatus] = useState<"all" | "active" | "blocked">("all");
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
 
@@ -222,7 +222,6 @@ export default function CustomersPage() {
           <option value="all">All Status</option>
           <option value="active">Active</option>
           <option value="blocked">Blocked</option>
-          <option value="inactive">Inactive</option>
         </select>
         <button
           onClick={handleExport}

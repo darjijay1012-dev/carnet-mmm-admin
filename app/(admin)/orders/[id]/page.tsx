@@ -7,6 +7,7 @@ import {
   ChevronLeft, Package, Phone, Mail, MapPin, Truck, CreditCard,
   FileText, CheckCircle2, Circle, Clock, Loader2, RotateCcw,
 } from "lucide-react";
+import { useCan } from "@/lib/hooks/use-can";
 import toast from "react-hot-toast";
 
 import { StatusChip } from "@/components/shared/status-chip";
@@ -47,6 +48,8 @@ export default function OrderDetailPage() {
 
   const { data: order, isLoading, isError, error } = useAdminOrderDetail(orderId);
   const updateNote = useUpdateOrderInternalNote(orderId);
+  const { can } = useCan();
+  const canWrite = can("orders:write");
   const [noteDraft, setNoteDraft] = useState("");
 
   useEffect(() => {
@@ -120,12 +123,14 @@ export default function OrderDetailPage() {
             </div>
           </div>
         </div>
-        <button
-          onClick={() => setStatusModalOpen(true)}
-          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 transition-colors"
-        >
-          Update Status
-        </button>
+        {canWrite && (
+          <button
+            onClick={() => setStatusModalOpen(true)}
+            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 transition-colors"
+          >
+            Update Status
+          </button>
+        )}
       </div>
 
       {order.status !== "Cancelled" && (
@@ -409,9 +414,12 @@ export default function OrderDetailPage() {
             </div>
           </div>
 
-          <RefundsCard order={order} orderKey={orderId} />
+          {/* Refund and shipment actions need orders:write; read-only roles see them disabled. */}
+          <fieldset disabled={!canWrite} className="min-w-0 border-0 p-0 m-0 space-y-4">
+            <RefundsCard order={order} orderKey={orderId} />
 
-          <ShipmentCard order={order} orderKey={orderId} />
+            <ShipmentCard order={order} orderKey={orderId} />
+          </fieldset>
 
           <InvoiceCard order={order} />
 
@@ -423,17 +431,21 @@ export default function OrderDetailPage() {
             <textarea
               rows={3}
               value={noteDraft}
+              readOnly={!canWrite}
+              maxLength={2000}
               onChange={(e) => setNoteDraft(e.target.value)}
               placeholder="Add a private note about this order…"
               className="bg-surface-variant border border-divider rounded-input px-3 py-2 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal resize-none"
             />
-            <button
-              onClick={handleSaveNote}
-              disabled={updateNote.isPending || noteDraft === (order.internalNote ?? "")}
-              className="mt-2 border border-primary text-primary font-medium text-sm rounded-button h-9 px-4 hover:bg-primary-surface transition-colors w-full disabled:opacity-50"
-            >
-              {updateNote.isPending ? "Saving…" : "Save Note"}
-            </button>
+            {canWrite && (
+              <button
+                onClick={handleSaveNote}
+                disabled={updateNote.isPending || noteDraft === (order.internalNote ?? "")}
+                className="mt-2 border border-primary text-primary font-medium text-sm rounded-button h-9 px-4 hover:bg-primary-surface transition-colors w-full disabled:opacity-50"
+              >
+                {updateNote.isPending ? "Saving…" : "Save Note"}
+              </button>
+            )}
           </div>
         </div>
       </div>

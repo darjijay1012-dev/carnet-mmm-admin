@@ -14,6 +14,7 @@ import {
   useUpdateInventoryStock,
 } from "@/lib/api/inventory";
 import { formatDate } from "@/lib/utils/date";
+import { useCan } from "@/lib/hooks/use-can";
 
 const STATUS_TABS: { label: string; value: "All" | "In Stock" | "Low Stock" | "Out of Stock" }[] = [
   { label: "All", value: "All" },
@@ -22,7 +23,7 @@ const STATUS_TABS: { label: string; value: "All" | "In Stock" | "Low Stock" | "O
   { label: "Out of Stock", value: "Out of Stock" },
 ];
 
-function StockEditor({ row }: { row: InventoryRow }) {
+function StockEditor({ row, canWrite }: { row: InventoryRow; canWrite: boolean }) {
   const [val, setVal] = useState(String(row.stock));
   const update = useUpdateInventoryStock();
 
@@ -30,9 +31,22 @@ function StockEditor({ row }: { row: InventoryRow }) {
     setVal(String(row.stock));
   }, [row.stock]);
 
+  if (!canWrite) return <span className="text-sm text-text-primary">{row.stock}</span>;
+
   const commit = async () => {
-    const n = Number(val);
-    if (Number.isNaN(n) || n === row.stock) return;
+    const trimmed = val.trim();
+    // Clearing the box is not "set to 0": put the saved value back.
+    if (trimmed === "") {
+      setVal(String(row.stock));
+      return;
+    }
+    const n = Number(trimmed);
+    if (!Number.isInteger(n) || n < 0) {
+      toast.error("Stock must be a whole number, 0 or more");
+      setVal(String(row.stock));
+      return;
+    }
+    if (n === row.stock) return;
     try {
       await update.mutateAsync({ productId: row.productId, stock: n });
       toast.success(`${row.name} → ${n} units`);
@@ -45,6 +59,10 @@ function StockEditor({ row }: { row: InventoryRow }) {
   return (
     <input
       type="number"
+      min={0}
+      step={1}
+      inputMode="numeric"
+      aria-label={`Stock for ${row.name}`}
       value={val}
       onChange={(e) => setVal(e.target.value)}
       onBlur={commit}
@@ -61,6 +79,8 @@ function StockEditor({ row }: { row: InventoryRow }) {
 const STATUS_VALUES = ["All", "In Stock", "Low Stock", "Out of Stock"] as const;
 
 export default function InventoryPage() {
+  const { can } = useCan();
+  const canWrite = can("inventory:write");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"All" | "In Stock" | "Low Stock" | "Out of Stock">("All");
 
@@ -87,7 +107,18 @@ export default function InventoryPage() {
     setImporting(true);
     try {
       const result = await importInventoryCsv(file);
-      toast.success(`Imported ${result.imported} · ${result.failed} failed`);
+      if (result.failed > 0) {
+        const first = result.errors
+          .slice(0, 3)
+          .map((e) => `row ${e.row}: ${e.message}`)
+          .join("; ");
+        toast.error(
+          `Updated ${result.imported}, ${result.failed} skipped — ${first}${result.errors.length > 3 ? "…" : ""}`,
+          { duration: 8000 },
+        );
+      } else {
+        toast.success(`Updated stock for ${result.imported} product${result.imported === 1 ? "" : "s"}`);
+      }
       inv.refetch();
     } catch (err) {
       toast.error((err as Error).message || "Import failed");
@@ -153,14 +184,17 @@ export default function InventoryPage() {
             e.target.value = "";
           }}
         />
-        <button
-          onClick={() => fileInput.current?.click()}
-          disabled={importing}
-          className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-3 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
-        >
-          <Upload className="w-3.5 h-3.5" />
-          {importing ? "Importing…" : "Import CSV"}
-        </button>
+        {canWrite && (
+          <button
+            onClick={() => fileInput.current?.click()}
+            disabled={importing}
+            title="CSV with columns sku,stock"
+            className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-3 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            {importing ? "Importing…" : "Import CSV"}
+          </button>
+        )}
         <button
           onClick={handleExport}
           disabled={exporting}
@@ -175,6 +209,18 @@ export default function InventoryPage() {
         {inv.isLoading && rows.length === 0 ? (
           <div className="py-16 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin" /> Loading inventory…
+          </div>
+        ) : inv.isError ? (
+          <div className="py-12 text-center">
+            <p className="text-sm text-error mb-3">
+              {(inv.error as Error)?.message || "Couldn't load inventory"}
+            </p>
+            <button
+              onClick={() => inv.refetch()}
+              className="border border-divider text-text-primary text-sm rounded-button h-9 px-4 hover:bg-surface-variant"
+            >
+              Try again
+            </button>
           </div>
         ) : rows.length === 0 ? (
           <EmptyState title="No inventory rows" description="Try a different filter or import a CSV." />
@@ -198,7 +244,7 @@ export default function InventoryPage() {
                   <td className="px-4 text-sm text-text-primary">{row.name}</td>
                   <td className="px-4 text-xs font-mono text-text-tertiary">{row.sku ?? "—"}</td>
                   <td className="px-4 text-sm text-text-secondary">{row.category ?? "—"}</td>
-                  <td className="px-4"><StockEditor row={row} /></td>
+                  <td className="px-4"><StockEditor row={row} canWrite={canWrite} /></td>
                   <td className="px-4 text-sm text-text-secondary">{row.lowStockThreshold}</td>
                   <td className="px-4">
                     <span
@@ -207,6 +253,8 @@ export default function InventoryPage() {
                           ? "bg-error-surface text-error"
                           : row.status === "Low Stock"
                           ? "bg-warning-surface text-warning"
+                          : row.status === "Draft"
+                          ? "bg-surface-variant text-text-secondary"
                           : "bg-success-surface text-success"
                       }`}
                     >

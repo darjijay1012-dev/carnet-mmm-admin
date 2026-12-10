@@ -2,29 +2,52 @@
 
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ChevronLeft, Loader2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, ChevronLeft, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 
-import { useAdminCategories } from "@/lib/api/categories";
-import {
-  ProductDraft,
-  useAdminProduct,
-  useCreateProduct,
-  useUpdateProduct,
-} from "@/lib/api/products";
+import { QueryError } from "@/components/shared/query-error";
 import ProductImageUpload from "@/components/shared/product-image-upload";
 import { Switch } from "@/components/shared/switch";
+import { ApiError } from "@/lib/api/client";
+import { useAdminCategories } from "@/lib/api/categories";
+import { ProductDraft, useAdminProduct, useCreateProduct, useUpdateProduct } from "@/lib/api/products";
+import { useCan } from "@/lib/hooks/use-can";
+import { slugify } from "@/lib/utils/slug";
 
-function Toggle({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: () => void;
-  label: string;
-}) {
+type Field =
+  | "name"
+  | "brand"
+  | "sku"
+  | "category"
+  | "subcategory"
+  | "mrp"
+  | "salePrice"
+  | "stock"
+  | "lowStockThreshold"
+  | "weightKg"
+  | "hsnCode"
+  | "slug"
+  | "images";
+type Errors = Partial<Record<Field, string>>;
+
+const FIELD_ORDER: Field[] = [
+  "name",
+  "brand",
+  "sku",
+  "mrp",
+  "salePrice",
+  "stock",
+  "lowStockThreshold",
+  "weightKg",
+  "hsnCode",
+  "images",
+  "category",
+  "subcategory",
+  "slug",
+];
+
+function Toggle({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
   return (
     <label className="flex items-center justify-between cursor-pointer py-2">
       <span className="text-text-primary text-sm">{label}</span>
@@ -33,11 +56,20 @@ function Toggle({
   );
 }
 
+function FieldError({ msg }: { msg?: string }) {
+  return msg ? <p className="text-error text-xs mt-1.5">{msg}</p> : null;
+}
+
+/** "" → null; otherwise the parsed number (NaN when it isn't one). */
+const parseNum = (v: string): number | null => (v.trim() === "" ? null : Number(v));
+
 export default function ProductFormPage() {
   const params = useParams();
   const router = useRouter();
   const id = params.id as string;
   const isNew = id === "new";
+  const { can } = useCan();
+  const canWrite = can("products:write");
 
   const existing = useAdminProduct(isNew ? null : id);
   const categories = useAdminCategories();
@@ -48,102 +80,190 @@ export default function ProductFormPage() {
   const [brand, setBrand] = useState("");
   const [sku, setSku] = useState("");
   const [description, setDescription] = useState("");
-  const [mrp, setMrp] = useState(0);
-  const [salePrice, setSalePrice] = useState(0);
-  const [stock, setStock] = useState(0);
-  const [lowStockThreshold, setLowStockThreshold] = useState(5);
-  // Text, so decimals like "0.25" can be typed. "" = use the store default.
+  // Numbers are edited as text so a field can be empty and decimals can be typed.
+  const [mrp, setMrp] = useState("");
+  const [salePrice, setSalePrice] = useState("");
+  const [stock, setStock] = useState("0");
+  const [lowStockThreshold, setLowStockThreshold] = useState("5");
+  // "" = use the store default.
   const [weightKg, setWeightKg] = useState("");
   const [gstRate, setGstRate] = useState<string>("");
   const [hsnCode, setHsnCode] = useState("");
-  const [category, setCategory] = useState("");
-  const [subcategory, setSubcategory] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [subcategoryId, setSubcategoryId] = useState("");
   const [slug, setSlug] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [isFeatured, setIsFeatured] = useState(false);
   const [isBestSeller, setIsBestSeller] = useState(false);
   const [isNewArrival, setIsNewArrival] = useState(false);
   const [images, setImages] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+  const [dirty, setDirty] = useState(false);
+
+  const loadedFor = useRef<string | null>(null);
+  // Category names from an older backend that only returns names, resolved to
+  // ids once the category list is in.
+  const pendingCategoryNames = useRef<{ category: string; subcategory: string | null } | null>(null);
 
   useEffect(() => {
-    if (existing.data) {
-      const p = existing.data;
-      setName(p.name);
-      setBrand(p.brand);
-      setSku(p.sku ?? "");
-      setDescription(p.description ?? "");
-      setMrp(p.mrp);
-      setSalePrice(p.salePrice);
-      setStock(p.stock);
-      setLowStockThreshold(p.lowStockThreshold);
-      setWeightKg(p.weightKg != null ? String(p.weightKg) : "");
-      setGstRate(p.gstRate != null ? String(p.gstRate) : "");
-      setHsnCode(p.hsnCode ?? "");
-      setCategory(p.category);
-      setSubcategory(p.subcategory ?? "");
-      setSlug(p.slug);
-      setIsActive(p.status === "Active");
-      setIsFeatured(p.featured);
-      setIsBestSeller(p.bestSeller);
-      setIsNewArrival(p.newArrival);
-      setImages(p.images ?? (p.imageUrl ? [p.imageUrl] : []));
+    const p = existing.data;
+    // Fill the form once per product, so a background refetch never wipes edits.
+    if (!p || loadedFor.current === p.id) return;
+    loadedFor.current = p.id;
+    setName(p.name);
+    setBrand(p.brand);
+    setSku(p.sku ?? "");
+    setDescription(p.description ?? "");
+    setMrp(String(p.mrp ?? ""));
+    setSalePrice(String(p.salePrice ?? ""));
+    setStock(String(p.stock ?? 0));
+    setLowStockThreshold(String(p.lowStockThreshold ?? 5));
+    setWeightKg(p.weightKg != null ? String(p.weightKg) : "");
+    setGstRate(p.gstRate != null ? String(p.gstRate) : "");
+    setHsnCode(p.hsnCode ?? "");
+    setSlug(p.slug ?? "");
+    setIsActive(p.status !== "Draft");
+    setIsFeatured(p.featured);
+    setIsBestSeller(p.bestSeller);
+    setIsNewArrival(p.newArrival);
+    setImages(p.images?.length ? p.images : p.imageUrl ? [p.imageUrl] : []);
+    if (p.categoryId) {
+      setCategoryId(p.categoryId);
+      setSubcategoryId(p.subcategoryId ?? "");
+    } else {
+      pendingCategoryNames.current = { category: p.category, subcategory: p.subcategory ?? null };
     }
+    setDirty(false);
   }, [existing.data]);
 
-  const selectedCategory = (categories.data ?? []).find((c) => c.name === category);
-  const discountPct = mrp > 0 ? Math.round(((mrp - salePrice) / mrp) * 100) : 0;
+  useEffect(() => {
+    const pendingNames = pendingCategoryNames.current;
+    if (!pendingNames || !categories.data) return;
+    pendingCategoryNames.current = null;
+    const cat = categories.data.find((c) => c.name === pendingNames.category || c.id === pendingNames.category);
+    if (!cat) return;
+    setCategoryId(cat.id);
+    const sub = cat.subcategories.find(
+      (s) => s.name === pendingNames.subcategory || s.id === pendingNames.subcategory,
+    );
+    setSubcategoryId(sub?.id ?? "");
+  }, [categories.data]);
 
-  const inputCls =
-    "bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal";
-  const labelCls = "block text-text-secondary text-sm font-medium mb-2";
+  // Warn before leaving with unsaved edits.
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
 
-  const onSubmit = async (publishStatus: "Active" | "Draft") => {
-    if (!name.trim() || !brand.trim() || !category || mrp <= 0 || salePrice <= 0) {
-      toast.error("Fill name, brand, category, MRP and sale price");
+  const selectedCategory = (categories.data ?? []).find((c) => c.id === categoryId);
+  const mrpNum = parseNum(mrp);
+  const saleNum = parseNum(salePrice);
+  const discountPct =
+    mrpNum && saleNum && mrpNum > 0 && saleNum > 0 && saleNum <= mrpNum
+      ? Math.round(((mrpNum - saleNum) / mrpNum) * 100)
+      : 0;
+  const slugPreview = useMemo(() => slugify(slug || name), [slug, name]);
+  const saving = create.isPending || update.isPending;
+
+  /** Wraps a setter so editing a field clears its error and marks the form dirty. */
+  const edit =
+    <T,>(setter: (v: T) => void, field?: Field) =>
+    (v: T) => {
+      setter(v);
+      setDirty(true);
+      if (field) setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+    };
+
+  const validate = (): Errors => {
+    const e: Errors = {};
+    if (!name.trim()) e.name = "Product name is required";
+    if (!brand.trim()) e.brand = "Brand is required";
+    if (!categoryId) e.category = "Pick a category";
+    if (mrpNum === null) e.mrp = "MRP is required";
+    else if (!Number.isFinite(mrpNum) || mrpNum <= 0) e.mrp = "MRP must be a number greater than 0";
+    if (saleNum === null) e.salePrice = "Sale price is required";
+    else if (!Number.isFinite(saleNum) || saleNum <= 0) e.salePrice = "Sale price must be a number greater than 0";
+    else if (mrpNum && Number.isFinite(mrpNum) && saleNum > mrpNum) e.salePrice = "Sale price can't be more than the MRP";
+    const stockNum = parseNum(stock) ?? 0;
+    if (!Number.isInteger(stockNum) || stockNum < 0) e.stock = "Stock must be a whole number, 0 or more";
+    const thresholdNum = parseNum(lowStockThreshold) ?? 0;
+    if (!Number.isInteger(thresholdNum) || thresholdNum < 0) e.lowStockThreshold = "Must be a whole number, 0 or more";
+    const weight = parseNum(weightKg);
+    if (weight !== null && (!Number.isFinite(weight) || weight < 0 || weight > 1000)) {
+      e.weightKg = "Weight must be in kg, e.g. 0.5";
+    }
+    if (hsnCode.trim() && !/^(\d{4}|\d{6}|\d{8})$/.test(hsnCode.trim())) e.hsnCode = "HSN code must be 4, 6 or 8 digits";
+    if (slug.trim() && !slugify(slug)) e.slug = "Slug must contain letters or numbers";
+    return e;
+  };
+
+  const onSubmit = async (mode: "draft" | "publish") => {
+    if (saving) return;
+    if (uploading) {
+      toast.error("Wait for the images to finish uploading");
       return;
     }
-    const weight = weightKg.trim() === "" ? null : Number(weightKg);
-    if (weight != null && (!Number.isFinite(weight) || weight < 0)) {
-      toast.error("Weight must be a number of kg, e.g. 0.5");
+    const found = validate();
+    setErrors(found);
+    const firstBad = FIELD_ORDER.find((f) => found[f]);
+    if (firstBad) {
+      toast.error(found[firstBad]!);
+      document.getElementById(`product-${firstBad}`)?.focus();
       return;
     }
-    if (hsnCode.trim() && !/^(\d{4}|\d{6}|\d{8})$/.test(hsnCode.trim())) {
-      toast.error("HSN code must be 4, 6 or 8 digits");
-      return;
-    }
+
+    // New products: "Publish" makes them live. Existing: "Save" keeps the
+    // Active switch's choice. "Save Draft" always hides the product.
+    const status: "Active" | "Draft" = mode === "draft" ? "Draft" : isNew || isActive ? "Active" : "Draft";
     const draft: ProductDraft = {
       name: name.trim(),
       brand: brand.trim(),
       sku: sku.trim() || undefined,
-      slug: slug.trim() || undefined,
-      category,
-      subcategory: subcategory || undefined,
-      description: description.trim() || undefined,
-      mrp,
-      salePrice,
-      stock,
-      lowStockThreshold,
-      weightKg: weight,
+      slug: slug.trim() ? slugify(slug) : undefined,
+      category: categoryId,
+      // "" clears the subcategory on every backend version.
+      subcategory: subcategoryId || "",
+      description: description.trim(),
+      mrp: mrpNum!,
+      salePrice: saleNum!,
+      stock: parseNum(stock) ?? 0,
+      lowStockThreshold: parseNum(lowStockThreshold) ?? 0,
+      weightKg: parseNum(weightKg),
       gstRate: gstRate === "" ? null : Number(gstRate),
       hsnCode: hsnCode.trim() || null,
-      status: publishStatus === "Active" && isActive ? "Active" : "Draft",
+      status,
       featured: isFeatured,
       bestSeller: isBestSeller,
       newArrival: isNewArrival,
       images,
-      imageUrl: images[0],
+      ...(images[0] ? { imageUrl: images[0] } : {}),
     };
     try {
       if (isNew) {
         const created = await create.mutateAsync(draft);
-        toast.success("Product created");
-        router.push(`/products/${created.id}`);
+        setDirty(false);
+        toast.success(status === "Active" ? "Product published" : "Draft saved");
+        router.replace(`/products/${created.id}`);
       } else {
-        await update.mutateAsync(draft);
-        toast.success("Product saved");
+        const saved = await update.mutateAsync(draft);
+        setDirty(false);
+        setIsActive(saved.status !== "Draft");
+        setSlug(saved.slug ?? slug);
+        toast.success(status === "Active" ? "Product saved" : "Saved as draft (hidden from the app)");
       }
     } catch (err) {
-      toast.error((err as Error).message || "Save failed");
+      const e = err as ApiError;
+      const field = e.field?.split(".")[0] as Field | undefined;
+      if (field && FIELD_ORDER.includes(field)) {
+        setErrors((prev) => ({ ...prev, [field]: e.message }));
+        document.getElementById(`product-${field}`)?.focus();
+      }
+      toast.error(e.message || "Couldn't save the product", { duration: 6000 });
     }
   };
 
@@ -156,6 +276,34 @@ export default function ProductFormPage() {
     );
   }
 
+  if (!isNew && existing.isError) {
+    const notFound = (existing.error as ApiError)?.status === 404;
+    return (
+      <div className="bg-surface rounded-card shadow-card">
+        <QueryError
+          title={notFound ? "Product not found" : "Couldn't load this product"}
+          description={notFound ? "It may have been deleted." : undefined}
+          detail={notFound ? undefined : (existing.error as Error)?.message}
+          onRetry={notFound ? undefined : () => existing.refetch()}
+          retrying={existing.isFetching}
+        />
+        <div className="pb-8 text-center">
+          <Link href="/products" className="text-accent-dark text-sm font-medium">
+            ← Back to products
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const inputCls = (field?: Field) =>
+    `bg-surface-variant border rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none w-full font-normal disabled:opacity-60 ${
+      field && errors[field] ? "border-error focus:border-error" : "border-divider focus:border-primary"
+    }`;
+  const selectCls = (field?: Field) => inputCls(field);
+  const labelCls = "block text-text-secondary text-sm font-medium mb-2";
+  const noCategories = !categories.isLoading && (categories.data ?? []).length === 0;
+
   return (
     <div>
       <div className="flex items-center gap-3 mb-6">
@@ -166,7 +314,9 @@ export default function ProductFormPage() {
         </Link>
         <div>
           <div className="flex items-center gap-2 text-sm">
-            <Link href="/products" className="text-text-secondary hover:text-accent transition-colors">Products</Link>
+            <Link href="/products" className="text-text-secondary hover:text-accent transition-colors">
+              Products
+            </Link>
             <span className="text-text-tertiary">›</span>
             <span className="text-text-primary font-medium">{isNew ? "Add New Product" : "Edit Product"}</span>
           </div>
@@ -176,214 +326,392 @@ export default function ProductFormPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-5 gap-5 pb-24">
-        <div className="col-span-3 space-y-4">
-          <div className="bg-surface rounded-card shadow-card p-5">
-            <h3 className="text-text-primary font-semibold text-base mb-4">Basic Info</h3>
-            <div className="space-y-4">
-              <div>
-                <label className={labelCls}>Product Name <span className="text-error">*</span></label>
-                <input className={inputCls} placeholder="e.g. Classmate Spiral Notebook A5" value={name} onChange={(e) => setName(e.target.value)} />
-              </div>
-              <div>
-                <label className={labelCls}>Description</label>
-                <textarea
-                  rows={4}
-                  className="bg-surface-variant border border-divider rounded-input px-3 py-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal resize-none"
-                  placeholder="Product description for customers…"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className={labelCls}>Brand <span className="text-error">*</span></label>
-                  <input className={inputCls} placeholder="e.g. Classmate" value={brand} onChange={(e) => setBrand(e.target.value)} />
-                </div>
-                <div>
-                  <label className={labelCls}>SKU</label>
-                  <input className={inputCls} placeholder="e.g. CLS-NB-A5-001" value={sku} onChange={(e) => setSku(e.target.value)} />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-surface rounded-card shadow-card p-5">
-            <h3 className="text-text-primary font-semibold text-base mb-4">Pricing & Stock</h3>
-            <div className="grid grid-cols-4 gap-4">
-              <div>
-                <label className={labelCls}>MRP (₹) <span className="text-error">*</span></label>
-                <input className={inputCls} type="number" placeholder="0" value={mrp || ""} onChange={(e) => setMrp(Number(e.target.value))} />
-              </div>
-              <div>
-                <label className={labelCls}>Sale Price (₹) <span className="text-error">*</span></label>
-                <input className={inputCls} type="number" placeholder="0" value={salePrice || ""} onChange={(e) => setSalePrice(Number(e.target.value))} />
-              </div>
-              <div>
-                <label className={labelCls}>Stock Qty</label>
-                <input className={inputCls} type="number" placeholder="0" value={stock || ""} onChange={(e) => setStock(Number(e.target.value))} />
-              </div>
-              <div>
-                <label className={labelCls}>Low Threshold</label>
-                <input className={inputCls} type="number" placeholder="5" value={lowStockThreshold || ""} onChange={(e) => setLowStockThreshold(Number(e.target.value))} />
-              </div>
-            </div>
-            {discountPct > 0 && (
-              <div className="mt-3 flex items-center gap-2">
-                <span className="bg-success-surface text-success rounded-pill px-3 py-1 text-xs font-semibold">
-                  {discountPct}% off
-                </span>
-                <span className="text-text-tertiary text-xs">Customer sees this discount badge</span>
-              </div>
-            )}
-          </div>
-
-          <div className="bg-surface rounded-card shadow-card p-5">
-            <h3 className="text-text-primary font-semibold text-base mb-1">Shipping & Tax</h3>
-            <p className="text-text-tertiary text-xs mb-4">
-              Delivery is charged on the total weight of the order (weight × quantity), at the per-kg rate in Settings →
-              Shipping for the customer&apos;s state.
-            </p>
-            <div className="grid grid-cols-3 gap-4">
-              <div>
-                <label className={labelCls}>Weight per unit (kg)</label>
-                <input
-                  className={inputCls}
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  inputMode="decimal"
-                  placeholder="Store default"
-                  value={weightKg}
-                  onChange={(e) => setWeightKg(e.target.value)}
-                />
-                <p className="text-text-tertiary text-xs mt-1.5">Packed weight. e.g. 0.25 for 250 g.</p>
-              </div>
-              <div>
-                <label className={labelCls}>GST Rate</label>
-                <select
-                  value={gstRate}
-                  onChange={(e) => setGstRate(e.target.value)}
-                  className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
-                >
-                  <option value="">Store default</option>
-                  {[0, 5, 12, 18, 28].map((r) => (
-                    <option key={r} value={r}>{r}%</option>
-                  ))}
-                </select>
-                <p className="text-text-tertiary text-xs mt-1.5">Included in the sale price. Split CGST + SGST in your state, IGST outside.</p>
-              </div>
-              <div>
-                <label className={labelCls}>HSN Code</label>
-                <input
-                  className={inputCls}
-                  inputMode="numeric"
-                  maxLength={8}
-                  placeholder="e.g. 4820"
-                  value={hsnCode}
-                  onChange={(e) => setHsnCode(e.target.value.replace(/\D/g, ""))}
-                />
-                <p className="text-text-tertiary text-xs mt-1.5">Printed on the tax invoice.</p>
-              </div>
-            </div>
-          </div>
+      {!canWrite && (
+        <div className="mb-4 flex items-center gap-3 bg-warning-surface rounded-input border-l-4 border-warning px-4 py-3">
+          <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0" />
+          <p className="text-text-primary text-sm">You can view this product, but your role can&apos;t edit products.</p>
         </div>
+      )}
 
-        <div className="col-span-2 space-y-4">
-          <div className="bg-surface rounded-card shadow-card p-5">
-            <h3 className="text-text-primary font-semibold text-base mb-3">Product Images</h3>
-            <ProductImageUpload
-              images={images}
-              onChange={setImages}
-              productId={isNew ? "new" : id}
-            />
-          </div>
-
-          <div className="bg-surface rounded-card shadow-card p-5">
-            <h3 className="text-text-primary font-semibold text-base mb-4">Category</h3>
-            <div className="space-y-3">
-              <div>
-                <label className={labelCls}>Category</label>
-                <select
-                  value={category}
-                  onChange={(e) => {
-                    setCategory(e.target.value);
-                    setSubcategory("");
-                  }}
-                  className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
-                >
-                  <option value="">Select category</option>
-                  {(categories.data ?? []).map((c) => (
-                    <option key={c.id} value={c.name}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-              {selectedCategory && (
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void onSubmit("publish");
+        }}
+      >
+        <fieldset disabled={!canWrite} className="grid grid-cols-5 gap-5 pb-24 min-w-0">
+          <div className="col-span-3 space-y-4">
+            <div className="bg-surface rounded-card shadow-card p-5">
+              <h3 className="text-text-primary font-semibold text-base mb-4">Basic Info</h3>
+              <div className="space-y-4">
                 <div>
-                  <label className={labelCls}>Subcategory</label>
-                  <select
-                    value={subcategory}
-                    onChange={(e) => setSubcategory(e.target.value)}
-                    className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
-                  >
-                    <option value="">Select subcategory</option>
-                    {selectedCategory.subcategories.map((s) => (
-                      <option key={s.id} value={s.name}>{s.name}</option>
-                    ))}
-                  </select>
+                  <label htmlFor="product-name" className={labelCls}>
+                    Product Name <span className="text-error">*</span>
+                  </label>
+                  <input
+                    id="product-name"
+                    className={inputCls("name")}
+                    maxLength={200}
+                    placeholder="e.g. Classmate Spiral Notebook A5"
+                    value={name}
+                    onChange={(e) => edit(setName, "name")(e.target.value)}
+                  />
+                  <FieldError msg={errors.name} />
+                </div>
+                <div>
+                  <label htmlFor="product-description" className={labelCls}>
+                    Description
+                  </label>
+                  <textarea
+                    id="product-description"
+                    rows={4}
+                    maxLength={5000}
+                    className="bg-surface-variant border border-divider rounded-input px-3 py-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal resize-none disabled:opacity-60"
+                    placeholder="Product description for customers…"
+                    value={description}
+                    onChange={(e) => edit(setDescription)(e.target.value)}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="product-brand" className={labelCls}>
+                      Brand <span className="text-error">*</span>
+                    </label>
+                    <input
+                      id="product-brand"
+                      className={inputCls("brand")}
+                      maxLength={100}
+                      placeholder="e.g. Classmate"
+                      value={brand}
+                      onChange={(e) => edit(setBrand, "brand")(e.target.value)}
+                    />
+                    <FieldError msg={errors.brand} />
+                  </div>
+                  <div>
+                    <label htmlFor="product-sku" className={labelCls}>
+                      SKU <span className="text-text-tertiary font-normal">(optional)</span>
+                    </label>
+                    <input
+                      id="product-sku"
+                      className={inputCls("sku")}
+                      maxLength={64}
+                      placeholder="e.g. CLS-NB-A5-001"
+                      value={sku}
+                      onChange={(e) => edit(setSku, "sku")(e.target.value)}
+                    />
+                    <FieldError msg={errors.sku} />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-surface rounded-card shadow-card p-5">
+              <h3 className="text-text-primary font-semibold text-base mb-4">Pricing & Stock</h3>
+              <div className="grid grid-cols-4 gap-4">
+                <div>
+                  <label htmlFor="product-mrp" className={labelCls}>
+                    MRP (₹) <span className="text-error">*</span>
+                  </label>
+                  <input
+                    id="product-mrp"
+                    className={inputCls("mrp")}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={mrp}
+                    onChange={(e) => edit(setMrp, "mrp")(e.target.value)}
+                  />
+                  <FieldError msg={errors.mrp} />
+                </div>
+                <div>
+                  <label htmlFor="product-salePrice" className={labelCls}>
+                    Sale Price (₹) <span className="text-error">*</span>
+                  </label>
+                  <input
+                    id="product-salePrice"
+                    className={inputCls("salePrice")}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={salePrice}
+                    onChange={(e) => edit(setSalePrice, "salePrice")(e.target.value)}
+                  />
+                  <FieldError msg={errors.salePrice} />
+                </div>
+                <div>
+                  <label htmlFor="product-stock" className={labelCls}>
+                    Stock Qty
+                  </label>
+                  <input
+                    id="product-stock"
+                    className={inputCls("stock")}
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={stock}
+                    onChange={(e) => edit(setStock, "stock")(e.target.value)}
+                  />
+                  <FieldError msg={errors.stock} />
+                </div>
+                <div>
+                  <label htmlFor="product-lowStockThreshold" className={labelCls}>
+                    Low Threshold
+                  </label>
+                  <input
+                    id="product-lowStockThreshold"
+                    className={inputCls("lowStockThreshold")}
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputMode="numeric"
+                    placeholder="5"
+                    value={lowStockThreshold}
+                    onChange={(e) => edit(setLowStockThreshold, "lowStockThreshold")(e.target.value)}
+                  />
+                  <FieldError msg={errors.lowStockThreshold} />
+                </div>
+              </div>
+              {discountPct > 0 && (
+                <div className="mt-3 flex items-center gap-2">
+                  <span className="bg-success-surface text-success rounded-pill px-3 py-1 text-xs font-semibold">
+                    {discountPct}% off
+                  </span>
+                  <span className="text-text-tertiary text-xs">Customer sees this discount badge</span>
                 </div>
               )}
             </div>
-          </div>
 
-          <div className="bg-surface rounded-card shadow-card p-5">
-            <h3 className="text-text-primary font-semibold text-base mb-2">Status</h3>
-            <div className="divide-y divide-divider">
-              <Toggle checked={isActive} onChange={() => setIsActive(!isActive)} label="Active (visible on app)" />
-              <Toggle checked={isFeatured} onChange={() => setIsFeatured(!isFeatured)} label="Featured" />
-              <Toggle checked={isBestSeller} onChange={() => setIsBestSeller(!isBestSeller)} label="Best Seller" />
-              <Toggle checked={isNewArrival} onChange={() => setIsNewArrival(!isNewArrival)} label="New Arrival" />
-            </div>
-          </div>
-
-          <div className="bg-surface rounded-card shadow-card p-5">
-            <h3 className="text-text-primary font-semibold text-base mb-4">SEO</h3>
-            <div>
-              <label className={labelCls}>URL Slug</label>
-              <input
-                className={inputCls}
-                placeholder="classmate-spiral-notebook-a5"
-                value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-              />
-              <p className="text-text-tertiary text-xs mt-1.5">
-                /products/<span className="text-accent">{slug || "url-slug"}</span>
+            <div className="bg-surface rounded-card shadow-card p-5">
+              <h3 className="text-text-primary font-semibold text-base mb-1">Shipping & Tax</h3>
+              <p className="text-text-tertiary text-xs mb-4">
+                Delivery is charged on the total weight of the order (weight × quantity), at the per-kg rate in Settings →
+                Shipping for the customer&apos;s state.
               </p>
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <label htmlFor="product-weightKg" className={labelCls}>
+                    Weight per unit (kg)
+                  </label>
+                  <input
+                    id="product-weightKg"
+                    className={inputCls("weightKg")}
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    inputMode="decimal"
+                    placeholder="Store default"
+                    value={weightKg}
+                    onChange={(e) => edit(setWeightKg, "weightKg")(e.target.value)}
+                  />
+                  {errors.weightKg ? (
+                    <FieldError msg={errors.weightKg} />
+                  ) : (
+                    <p className="text-text-tertiary text-xs mt-1.5">Packed weight. e.g. 0.25 for 250 g.</p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="product-gstRate" className={labelCls}>
+                    GST Rate
+                  </label>
+                  <select
+                    id="product-gstRate"
+                    value={gstRate}
+                    onChange={(e) => edit(setGstRate)(e.target.value)}
+                    className={selectCls()}
+                  >
+                    <option value="">Store default</option>
+                    {[0, 5, 12, 18, 28].map((r) => (
+                      <option key={r} value={r}>
+                        {r}%
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-text-tertiary text-xs mt-1.5">
+                    Included in the sale price. Split CGST + SGST in your state, IGST outside.
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="product-hsnCode" className={labelCls}>
+                    HSN Code
+                  </label>
+                  <input
+                    id="product-hsnCode"
+                    className={inputCls("hsnCode")}
+                    inputMode="numeric"
+                    maxLength={8}
+                    placeholder="e.g. 4820"
+                    value={hsnCode}
+                    onChange={(e) => edit(setHsnCode, "hsnCode")(e.target.value.replace(/\D/g, ""))}
+                  />
+                  {errors.hsnCode ? (
+                    <FieldError msg={errors.hsnCode} />
+                  ) : (
+                    <p className="text-text-tertiary text-xs mt-1.5">Printed on the tax invoice.</p>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+
+          <div className="col-span-2 space-y-4">
+            <div className="bg-surface rounded-card shadow-card p-5" id="product-images" tabIndex={-1}>
+              <h3 className="text-text-primary font-semibold text-base mb-3">Product Images</h3>
+              <ProductImageUpload
+                images={images}
+                onChange={edit(setImages, "images")}
+                onBusyChange={setUploading}
+                disabled={!canWrite}
+              />
+              <FieldError msg={errors.images} />
+            </div>
+
+            <div className="bg-surface rounded-card shadow-card p-5">
+              <h3 className="text-text-primary font-semibold text-base mb-4">Category</h3>
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor="product-category" className={labelCls}>
+                    Category <span className="text-error">*</span>
+                  </label>
+                  <select
+                    id="product-category"
+                    value={categoryId}
+                    onChange={(e) => {
+                      edit(setCategoryId, "category")(e.target.value);
+                      setSubcategoryId("");
+                    }}
+                    className={selectCls("category")}
+                  >
+                    <option value="">{categories.isLoading ? "Loading categories…" : "Select category"}</option>
+                    {(categories.data ?? []).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {c.active ? "" : " (hidden)"}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError msg={errors.category} />
+                  {noCategories && (
+                    <p className="text-text-tertiary text-xs mt-1.5">
+                      No categories yet —{" "}
+                      <Link href="/categories" className="text-accent-dark font-medium">
+                        create one first
+                      </Link>
+                      .
+                    </p>
+                  )}
+                  {categories.isError && (
+                    <p className="text-error text-xs mt-1.5">
+                      Couldn&apos;t load categories.{" "}
+                      <button type="button" className="underline" onClick={() => categories.refetch()}>
+                        Retry
+                      </button>
+                    </p>
+                  )}
+                </div>
+                {selectedCategory && selectedCategory.subcategories.length > 0 && (
+                  <div>
+                    <label htmlFor="product-subcategory" className={labelCls}>
+                      Subcategory <span className="text-text-tertiary font-normal">(optional)</span>
+                    </label>
+                    <select
+                      id="product-subcategory"
+                      value={subcategoryId}
+                      onChange={(e) => edit(setSubcategoryId, "subcategory")(e.target.value)}
+                      className={selectCls("subcategory")}
+                    >
+                      <option value="">None</option>
+                      {selectedCategory.subcategories.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                          {s.active === false ? " (hidden)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <FieldError msg={errors.subcategory} />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-surface rounded-card shadow-card p-5">
+              <h3 className="text-text-primary font-semibold text-base mb-2">Status</h3>
+              <div className="divide-y divide-divider">
+                <Toggle
+                  checked={isActive}
+                  onChange={() => edit(setIsActive)(!isActive)}
+                  label="Active (visible on app)"
+                />
+                <Toggle checked={isFeatured} onChange={() => edit(setIsFeatured)(!isFeatured)} label="Featured" />
+                <Toggle checked={isBestSeller} onChange={() => edit(setIsBestSeller)(!isBestSeller)} label="Best Seller" />
+                <Toggle checked={isNewArrival} onChange={() => edit(setIsNewArrival)(!isNewArrival)} label="New Arrival" />
+              </div>
+            </div>
+
+            <div className="bg-surface rounded-card shadow-card p-5">
+              <h3 className="text-text-primary font-semibold text-base mb-4">SEO</h3>
+              <div>
+                <label htmlFor="product-slug" className={labelCls}>
+                  URL Slug <span className="text-text-tertiary font-normal">(optional)</span>
+                </label>
+                <input
+                  id="product-slug"
+                  className={inputCls("slug")}
+                  maxLength={120}
+                  placeholder="Generated from the name"
+                  value={slug}
+                  onChange={(e) => edit(setSlug, "slug")(e.target.value)}
+                />
+                {errors.slug ? (
+                  <FieldError msg={errors.slug} />
+                ) : (
+                  <p className="text-text-tertiary text-xs mt-1.5">
+                    /products/<span className="text-accent">{slugPreview || "url-slug"}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </fieldset>
+      </form>
 
       <div className="fixed bottom-0 left-[240px] right-0 bg-surface border-t border-divider p-4 flex items-center justify-end gap-3 z-40">
+        {uploading && (
+          <span className="text-text-tertiary text-xs flex items-center gap-1.5 mr-auto">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Uploading images…
+          </span>
+        )}
         <Link href="/products">
           <button className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-5 hover:bg-surface-variant transition-colors">
-            Cancel
+            {canWrite ? "Cancel" : "Back"}
           </button>
         </Link>
-        <button
-          onClick={() => onSubmit("Draft")}
-          disabled={create.isPending || update.isPending}
-          className="border border-primary text-primary font-medium text-sm rounded-button h-11 px-5 hover:bg-primary-surface transition-colors disabled:opacity-50"
-        >
-          Save Draft
-        </button>
-        <button
-          onClick={() => onSubmit("Active")}
-          disabled={create.isPending || update.isPending}
-          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-6 transition-colors disabled:opacity-60"
-        >
-          {create.isPending || update.isPending ? "Saving…" : isNew ? "Publish Product" : "Save Product"}
-        </button>
+        {canWrite && (
+          <>
+            <button
+              type="button"
+              onClick={() => onSubmit("draft")}
+              disabled={saving || uploading}
+              className="border border-primary text-primary font-medium text-sm rounded-button h-11 px-5 hover:bg-primary-surface transition-colors disabled:opacity-50"
+            >
+              Save Draft
+            </button>
+            <button
+              type="button"
+              onClick={() => onSubmit("publish")}
+              disabled={saving || uploading}
+              className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-6 transition-colors disabled:opacity-60"
+            >
+              {saving ? "Saving…" : isNew ? "Publish Product" : "Save Product"}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

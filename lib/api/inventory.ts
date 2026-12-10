@@ -16,7 +16,8 @@ export interface InventoryRow {
   reserved: number;
   lowStockThreshold: number;
   lastRestocked?: string | null;
-  status: "In Stock" | "Low Stock" | "Out of Stock";
+  /** "Draft" = hidden from the store (inactive product). */
+  status: "In Stock" | "Low Stock" | "Out of Stock" | "Draft";
   imageUrl?: string | null;
 }
 
@@ -60,17 +61,20 @@ export async function importInventoryCsv(file: File): Promise<{
 }> {
   const form = new FormData();
   form.append("file", file);
+  // No explicit Content-Type: the browser adds the multipart boundary.
   const resp = await api().post<ApiEnvelope<{
     imported: number;
     failed: number;
     errors: { row: number; message: string }[];
-  }>>("/admin/inventory/import", form, {
-    headers: { "Content-Type": "multipart/form-data" },
-  });
+  }>>("/admin/inventory/import", form, { timeout: 120_000 });
   return resp.data.data;
 }
 
 export async function exportInventory(filters: Omit<InventoryListArgs, "page" | "limit" | "sort">) {
   const filename = `inventory-${Date.now()}.csv`;
-  await postDownload("/admin/inventory/export", filters, filename);
+  const body = {
+    search: filters.search?.trim() || undefined,
+    status: filters.status && filters.status !== "All" ? filters.status : undefined,
+  };
+  await postDownload("/admin/inventory/export", body, filename);
 }

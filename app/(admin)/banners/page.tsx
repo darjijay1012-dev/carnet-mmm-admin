@@ -26,11 +26,21 @@ import { Switch } from "@/components/shared/switch";
 // so here rather than letting someone publish a banner that silently never
 // appears.
 /** ISO timestamp → the `yyyy-MM-dd` an <input type="date"> expects. */
+/** ISO timestamp → the local YYYY-MM-DD a date input shows. */
 function toDateInput(iso?: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+
+/**
+ * A date input's day as a timestamp in the admin's own time zone: the start of
+ * the day for "Starts on", the end of it for "Ends on". `new Date("YYYY-MM-DD")`
+ * is midnight UTC, so banners used to switch at 05:30 IST.
+ */
+const startOfDay = (day: string) => new Date(`${day}T00:00:00`).toISOString();
+const endOfDay = (day: string) => new Date(`${day}T23:59:59.999`).toISOString();
 
 const PLACEMENT_LABEL: Record<BannerPlacement, string> = {
   home_hero: "Home Hero",
@@ -110,24 +120,29 @@ function BannerModal({
       toast.error("Title is required");
       return;
     }
-    if (startsAt && expiresAt && new Date(expiresAt) <= new Date(startsAt)) {
-      toast.error("The end date must be after the start date");
+    if (startsAt && expiresAt && expiresAt < startsAt) {
+      toast.error("The end date can't be before the start date");
+      return;
+    }
+    if (uploading) {
+      toast.error("Wait for the image to finish uploading");
       return;
     }
     const draft: BannerDraft = {
       title: title.trim(),
-      subtitle: subtitle.trim() || undefined,
+      // null (not undefined) so clearing a field on edit really clears it.
+      subtitle: subtitle.trim() || null,
       // No image is allowed: the app then draws the title, subtitle and CTA
       // over its own artwork, which is how the default banner works.
       imageUrl: imageUrl.trim() || null,
-      ctaText: ctaText.trim() || undefined,
-      ctaUrl: ctaUrl.trim() || undefined,
+      ctaText: ctaText.trim() || null,
+      ctaUrl: ctaUrl.trim() || null,
       placement,
       active,
       isDefault,
       // A date-less banner starts now and never ends.
-      startsAt: startsAt ? new Date(startsAt).toISOString() : undefined,
-      expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+      startsAt: startsAt ? startOfDay(startsAt) : null,
+      expiresAt: expiresAt ? endOfDay(expiresAt) : null,
     };
     try {
       if (editing) {
@@ -174,7 +189,7 @@ function BannerModal({
       <div className="space-y-4">
         <div>
           <label className="block text-xs font-medium text-text-secondary mb-1.5">
-            Banner Image <span className="text-error">*</span>
+            Banner Image <span className="text-text-tertiary font-normal">(optional)</span>
           </label>
           {imageUrl ? (
             <div className="relative rounded-input overflow-hidden bg-surface-variant aspect-[3/1] mb-2">
@@ -185,8 +200,9 @@ function BannerModal({
           <label className="block border-2 border-dashed border-divider rounded-input p-4 text-center cursor-pointer hover:border-primary transition-colors">
             <input
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               className="hidden"
+              disabled={uploading}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) handleUpload(f);
@@ -215,7 +231,7 @@ function BannerModal({
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
               Title <span className="text-error">*</span>
             </label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
+            <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
           </div>
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
@@ -241,6 +257,7 @@ function BannerModal({
           </label>
           <input
             value={subtitle}
+            maxLength={200}
             onChange={(e) => setSubtitle(e.target.value)}
             className={inputCls}
           />
@@ -253,6 +270,7 @@ function BannerModal({
             </label>
             <input
               value={ctaText}
+              maxLength={40}
               onChange={(e) => setCtaText(e.target.value)}
               placeholder="Shop Now"
               className={inputCls}
@@ -264,6 +282,7 @@ function BannerModal({
             </label>
             <input
               value={ctaUrl}
+              maxLength={500}
               onChange={(e) => setCtaUrl(e.target.value)}
               placeholder="/products/123"
               className={inputCls}

@@ -13,6 +13,7 @@ import {
   Truck,
   Wallet,
 } from "lucide-react";
+import { useCan } from "@/lib/hooks/use-can";
 import toast from "react-hot-toast";
 
 import { ModalWrapper } from "@/components/shared/modal-wrapper";
@@ -110,6 +111,7 @@ function Note({ tone = "warning", children }: { tone?: "warning" | "error" | "in
 
 export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { data: r, isLoading, isError, error } = useAdminReturn(id);
+  const perms = useCan();
   const rid = id ?? "";
   const approve = useApproveReturn(rid);
   const reject = useRejectReturn(rid);
@@ -158,7 +160,9 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
   };
 
   const isTest = Boolean(r?.isTest);
-  const can = (a: AdminReturnRow["actions"][number]) => Boolean(r?.actions.includes(a));
+  // Every action below needs returns:write; a read-only role just sees the details.
+  const canWrite = perms.can("returns:write");
+  const can = (a: AdminReturnRow["actions"][number]) => canWrite && Boolean(r?.actions.includes(a));
 
   const onRefund = async () => {
     if (!r) return;
@@ -476,7 +480,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                 </div>
               </div>
             )}
-            {!can("refund") && r.refunds.length === 0 && (
+            {!r.actions.includes("refund") && r.refunds.length === 0 && (
               <p className="text-text-tertiary text-sm">
                 {r.status === "rejected" ? "No refund: the return was rejected." : "Available once the return is approved."}
               </p>

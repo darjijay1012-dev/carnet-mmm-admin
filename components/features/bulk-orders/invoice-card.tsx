@@ -77,6 +77,16 @@ export function BulkInvoiceCard({
       toast.success(
         inv ? `Invoice ${res.invoice?.number ?? ""} regenerated (rev ${res.invoice?.revision ?? "?"})` : `Invoice ${res.invoice?.number ?? ""} generated`,
       );
+      for (const w of res.warnings ?? []) {
+        if (w === "SELLER_GSTIN_MISSING") {
+          toast.error(
+            "The store's GSTIN isn't set, so the invoice shows no seller GSTIN. Add it under Settings → Tax, then regenerate.",
+            { duration: 8000 },
+          );
+        } else if (w === "INVOICE_STORAGE_UNAVAILABLE") {
+          toast("The PDF couldn't be stored; it will be rebuilt each time it is downloaded.", { duration: 6000 });
+        }
+      }
     } catch (err) {
       toast.error((err as Error).message || "Could not generate the invoice");
     }

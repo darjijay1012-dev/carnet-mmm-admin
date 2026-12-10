@@ -8,9 +8,11 @@ export interface DeliveryZone {
   name: string;
   coverage?: string;
   pincodes: string[];
-  deliveryDays: number;
+  /** Free text such as "1-2 days" (older zones may hold a number). */
+  deliveryDays: string | number;
   charge: number;
-  freeAbove?: number | null;
+  /** null = no threshold; "Always Free" = delivery is never charged. */
+  freeAbove?: number | "Always Free" | null;
   active: boolean;
   color?: string;
   sortOrder?: number;
@@ -21,12 +23,21 @@ export interface ZoneDraft {
   name: string;
   coverage?: string;
   pincodes?: string[];
-  deliveryDays: number;
+  deliveryDays: string;
   charge: number;
-  freeAbove?: number;
+  freeAbove?: number | "Always Free" | null;
   active?: boolean;
   color?: string;
   sortOrder?: number;
+}
+
+/** "2" → "2 days", "1-2" → "1-2 days"; anything else is shown as typed. */
+export function formatDeliveryDays(v: string | number | null | undefined): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const s = String(v).trim();
+  if (/^\d+$/.test(s)) return s === "0" ? "Same day" : `${s} day${s === "1" ? "" : "s"}`;
+  if (/^\d+\s*-\s*\d+$/.test(s)) return `${s.replace(/\s+/g, "")} days`;
+  return s;
 }
 
 export function useDeliveryZones() {
@@ -68,14 +79,11 @@ export interface PincodeCheckResult {
   state?: string | null;
   zone?: { id: string; letter: string; name: string; coverage?: string } | null;
   charge?: number | null;
-  deliveryDays?: number | null;
-  freeAbove?: number | null;
+  deliveryDays?: string | number | null;
+  freeAbove?: number | "Always Free" | null;
 }
 
-/**
- * Pincode check — POST /v1/admin/settings/pincode-check
- * (One of the 5 missing endpoints we built earlier in the session.)
- */
+/** POST /admin/settings/pincode-check — is a pincode served, and by which zone. */
 export function useCheckPincode() {
   return useMutation({
     mutationFn: (pincode: string) =>
