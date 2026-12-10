@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { ApiEnvelope, ApiError, api, del, get, getPaged, patch, post } from "./client";
+import { ApiEnvelope, ApiError, api, del, get, getPaged, patch, post, postDownload } from "./client";
 import { createWithSlug } from "./create-with-slug";
 import { toApiStatus } from "./status-param";
 
@@ -193,19 +193,116 @@ export function useDuplicateProduct() {
   });
 }
 
-/** CSV import — multipart upload. */
-export async function importProductsCsv(file: File): Promise<{
-  imported: number;
+// ---------------------------------------------------------------------------
+// CSV import / export (products.import.js on the backend)
+// ---------------------------------------------------------------------------
+
+export type ImportRowAction = "create" | "update" | "error";
+
+export interface ImportRowResult {
+  /** Line number in the file (the header is line 1). */
+  row: number;
+  action: ImportRowAction;
+  name: string | null;
+  sku: string | null;
+  productId?: string | null;
+  field?: string | null;
+  message?: string;
+  /** Something worth knowing about a row that is fine. */
+  note?: string;
+  /** The row's own cells, for error rows (to rebuild a "fix these" file). */
+  values?: string[];
+}
+
+export interface ProductImportResult {
+  dryRun: boolean;
+  total: number;
+  created: number;
+  updated: number;
   failed: number;
+  imported: number;
   errors: { row: number; field?: string; message: string }[];
-}> {
+  rows: ImportRowResult[];
+  headers: string[];
+  warnings: string[];
+  images: {
+    /** Distinct image links that are (or would be) downloaded. */
+    links: number;
+    /** Attached file names the CSV uses (lower case). */
+    files: string[];
+    downloaded: number;
+    reused: number;
+  };
+}
+
+/** An older backend answers only { imported, failed, errors }. */
+function normaliseImportResult(raw: Partial<ProductImportResult>, dryRun: boolean): ProductImportResult {
+  const errors = raw.errors ?? [];
+  const rows =
+    raw.rows ??
+    errors.map((e) => ({ row: e.row, action: "error" as const, name: null, sku: null, field: e.field, message: e.message }));
+  return {
+    dryRun: raw.dryRun ?? dryRun,
+    total: raw.total ?? (raw.imported ?? 0) + (raw.failed ?? 0),
+    created: raw.created ?? raw.imported ?? 0,
+    updated: raw.updated ?? 0,
+    failed: raw.failed ?? errors.length,
+    imported: raw.imported ?? 0,
+    errors,
+    rows,
+    headers: raw.headers ?? [],
+    warnings: raw.warnings ?? [],
+    images: raw.images ?? { links: 0, files: [], downloaded: 0, reused: 0 },
+  };
+}
+
+interface ImportOptions {
+  /** Names of the image files attached in the import window. */
+  imageFiles?: string[];
+  /** Attached file name → URL it was uploaded to (real import only). */
+  imageMap?: Record<string, string>;
+}
+
+function importForm(file: File, opts: ImportOptions) {
   const form = new FormData();
   form.append("file", file);
+  if (opts.imageFiles?.length) form.append("imageFiles", JSON.stringify(opts.imageFiles));
+  if (opts.imageMap && Object.keys(opts.imageMap).length) form.append("imageMap", JSON.stringify(opts.imageMap));
+  return form;
+}
+
+/**
+ * Checks a product CSV without saving anything: what each row would do.
+ * A server without the check endpoint answers 404 (ApiError status 404).
+ */
+export async function checkProductsCsv(file: File, opts: ImportOptions = {}): Promise<ProductImportResult> {
   // No explicit Content-Type: the browser must add the multipart boundary.
-  const resp = await api().post<ApiEnvelope<{
-    imported: number;
-    failed: number;
-    errors: { row: number; field?: string; message: string }[];
-  }>>("/admin/products/import", form, { timeout: 120_000 });
-  return resp.data.data;
+  const resp = await api().post<ApiEnvelope<ProductImportResult>>(
+    "/admin/products/import/check",
+    importForm(file, opts),
+    { timeout: 120_000 },
+  );
+  return normaliseImportResult(resp.data.data, true);
+}
+
+/** Imports a product CSV: creates new products, updates ones it names by id or SKU. */
+export async function importProductsCsv(file: File, opts: ImportOptions = {}): Promise<ProductImportResult> {
+  // Downloading many image links takes a while: allow up to 15 minutes.
+  const resp = await api().post<ApiEnvelope<ProductImportResult>>(
+    "/admin/products/import",
+    importForm(file, opts),
+    { timeout: 15 * 60_000 },
+  );
+  return normaliseImportResult(resp.data.data, false);
+}
+
+/** Every product matching the list filters, as a CSV in the import format. */
+export async function exportProductsCsv(filters: Pick<ProductListArgs, "search" | "category" | "status">) {
+  const body = {
+    search: filters.search?.trim() || undefined,
+    category: filters.category && filters.category !== "All" ? filters.category : undefined,
+    status: toApiStatus(filters.status),
+  };
+  const day = new Date().toISOString().slice(0, 10);
+  await postDownload("/admin/products/export", body, `carnet-products-${day}.csv`);
 }
