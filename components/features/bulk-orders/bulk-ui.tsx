@@ -13,18 +13,18 @@ import {
 /* Shared look for the bulk request screens. */
 
 export const inputCls =
-  "w-full bg-surface border border-divider rounded-input h-10 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary disabled:bg-surface-variant disabled:text-text-tertiary";
+  "w-full bg-surface border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary disabled:bg-surface-variant disabled:text-text-tertiary";
 export const textareaCls =
   "w-full bg-surface border border-divider rounded-input px-3 py-2 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary resize-none disabled:bg-surface-variant";
 export const labelCls = "block text-xs font-medium text-text-secondary mb-1";
 export const primaryBtn =
-  "inline-flex items-center justify-center gap-1.5 bg-primary text-white font-medium text-sm rounded-button h-10 px-4 disabled:opacity-50 transition-opacity hover:opacity-90";
+  "inline-flex items-center justify-center gap-1.5 bg-primary text-white font-medium text-sm rounded-button h-11 px-4 disabled:opacity-50 transition-opacity hover:opacity-90";
 export const accentBtn =
-  "inline-flex items-center justify-center gap-1.5 bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 transition-colors disabled:opacity-50";
+  "inline-flex items-center justify-center gap-1.5 bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 transition-colors disabled:opacity-50";
 export const outlineBtn =
-  "inline-flex items-center justify-center gap-1.5 border border-primary text-primary font-medium text-sm rounded-button h-9 px-3 hover:bg-primary-surface transition-colors disabled:opacity-50";
+  "inline-flex items-center justify-center gap-1.5 border border-primary text-primary font-medium text-sm rounded-button h-11 px-3 hover:bg-primary-surface transition-colors disabled:opacity-50";
 export const ghostBtn =
-  "inline-flex items-center justify-center gap-1.5 border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors disabled:opacity-50";
+  "inline-flex items-center justify-center gap-1.5 border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant transition-colors disabled:opacity-50";
 export const cardCls = "bg-surface rounded-card shadow-card p-5";
 export const cardTitleCls = "text-text-primary font-semibold text-base flex items-center gap-2";
 
@@ -69,11 +69,11 @@ export function PaymentChip({ status }: { status?: BulkPaymentStatus | null }) {
 
 export function SourceBadge({ source }: { source?: "app" | "admin" | null }) {
   return source === "admin" ? (
-    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-pill bg-accent-light text-accent-dark">
+    <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-pill bg-accent-light text-accent-dark">
       <UserRound className="w-3 h-3" /> Created by admin
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-pill bg-primary-surface text-primary">
+    <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-pill bg-primary-surface text-primary">
       <Smartphone className="w-3 h-3" /> App request
     </span>
   );

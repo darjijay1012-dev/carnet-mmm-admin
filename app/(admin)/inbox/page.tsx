@@ -16,9 +16,9 @@ import {
 
 const TABS: { label: string; value: "all" | ConversationStatus }[] = [
   { label: "All", value: "all" },
-  { label: "Open", value: "open" },
-  { label: "Pending", value: "pending" },
-  { label: "Resolved", value: "resolved" },
+  { label: "To answer", value: "open" },
+  { label: "Waiting for them", value: "pending" },
+  { label: "Done", value: "resolved" },
 ];
 
 function Avatar({ name, color = "#1C2951" }: { name: string; color?: string }) {
@@ -72,7 +72,7 @@ export default function InboxPage() {
       await send.mutateAsync({ body: draft.trim() });
       setDraft("");
     } catch (err) {
-      toast.error((err as Error).message || "Failed to send");
+      toast.error((err as Error).message || "Couldn't send it");
     }
   };
 
@@ -80,21 +80,21 @@ export default function InboxPage() {
     if (!selectedId) return;
     try {
       await updateStatus.mutateAsync("resolved");
-      toast.success("Conversation marked resolved");
+      toast.success("Marked as done");
     } catch (err) {
-      toast.error((err as Error).message || "Failed to update");
+      toast.error((err as Error).message || "Couldn't save. Try again.");
     }
   };
 
   return (
-    <div className="grid grid-cols-3 gap-4 h-[calc(100vh-150px)]">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:h-[calc(100vh-150px)]">
       <div className="col-span-1 bg-surface rounded-card shadow-card overflow-hidden flex flex-col">
         <div className="p-3 border-b border-divider flex gap-1.5 overflow-x-auto">
           {TABS.map((t) => (
             <button
               key={t.value}
               onClick={() => setTab(t.value)}
-              className={`px-3 py-1.5 rounded-pill text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`h-11 px-4 rounded-pill text-sm font-medium whitespace-nowrap transition-colors ${
                 tab === t.value
                   ? "bg-primary text-white"
                   : "bg-surface text-text-primary border border-divider"
@@ -109,14 +109,14 @@ export default function InboxPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search messages…"
-            className="bg-surface-variant border border-divider rounded-input h-9 px-3 text-sm w-full focus:outline-none focus:border-primary"
+            className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm w-full focus:outline-none focus:border-primary"
           />
         </div>
         <div className="flex-1 overflow-y-auto">
           {conversations.isLoading && list.length === 0 ? (
             <div className="py-16 text-center text-text-tertiary text-sm">Loading…</div>
           ) : list.length === 0 ? (
-            <EmptyState icon={MessageSquare} title="No conversations" />
+            <EmptyState icon={MessageSquare} title="No messages here" />
           ) : (
             list.map((c) => (
               <button
@@ -131,7 +131,7 @@ export default function InboxPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-text-primary truncate">{c.customerName}</p>
-                      <span className="text-[11px] text-text-tertiary flex-shrink-0">
+                      <span className="text-xs text-text-tertiary flex-shrink-0">
                         {timeAgo(c.lastMessageAt)}
                       </span>
                     </div>
@@ -152,12 +152,11 @@ export default function InboxPage() {
         </div>
       </div>
 
-      <div className="col-span-2 bg-surface rounded-card shadow-card overflow-hidden flex flex-col">
+      <div className="lg:col-span-2 min-h-[420px] bg-surface rounded-card shadow-card overflow-hidden flex flex-col">
         {!selectedId ? (
           <EmptyState
             icon={MessageSquare}
-            title="No conversation selected"
-            description="Pick a customer from the list to view messages"
+            title="Tap a customer to read their message"
           />
         ) : conv.isLoading ? (
           <div className="flex-1 flex items-center justify-center text-text-tertiary text-sm gap-2">
@@ -179,7 +178,7 @@ export default function InboxPage() {
                 <button
                   onClick={handleResolve}
                   disabled={updateStatus.isPending}
-                  className="border border-success text-success font-medium text-xs rounded-button h-9 px-3 hover:bg-success-surface flex items-center gap-1.5 disabled:opacity-50"
+                  className="border border-success text-success font-medium text-xs rounded-button h-11 px-3 hover:bg-success-surface flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <CheckCircle className="w-3.5 h-3.5" />
                   {updateStatus.isPending ? "Updating…" : "Mark Resolved"}
@@ -225,7 +224,7 @@ export default function InboxPage() {
                   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleSend();
                 }}
                 rows={2}
-                placeholder="Type a reply… (⌘+Enter to send)"
+                placeholder="Write your answer"
                 className="flex-1 bg-surface-variant border border-divider rounded-input p-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary resize-none"
               />
               <button
@@ -239,7 +238,7 @@ export default function InboxPage() {
             </div>
           </>
         ) : (
-          <EmptyState icon={MessageSquare} title="Conversation not found" />
+          <EmptyState icon={MessageSquare} title="This message is gone" />
         )}
       </div>
     </div>

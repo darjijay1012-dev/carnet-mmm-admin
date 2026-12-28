@@ -334,7 +334,7 @@ export function ProductImportModal({
               <button
                 type="button"
                 onClick={downloadTemplate}
-                className="border border-divider text-text-primary text-sm rounded-button h-10 px-4 hover:bg-surface-variant flex items-center gap-2"
+                className="border border-divider text-text-primary text-sm rounded-button h-11 px-4 hover:bg-surface-variant flex items-center gap-2"
               >
                 <Download className="w-4 h-4" /> Download template
               </button>
@@ -342,7 +342,7 @@ export function ProductImportModal({
                 type="button"
                 onClick={exportCurrent}
                 disabled={exporting}
-                className="border border-divider text-text-primary text-sm rounded-button h-10 px-4 hover:bg-surface-variant flex items-center gap-2 disabled:opacity-50"
+                className="border border-divider text-text-primary text-sm rounded-button h-11 px-4 hover:bg-surface-variant flex items-center gap-2 disabled:opacity-50"
                 title="Your current products in the same format: change prices, stock or details and import it back"
               >
                 {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}

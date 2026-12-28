@@ -152,7 +152,7 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-text-secondary text-sm font-medium mb-2">
               Coupon Code <span className="text-error">*</span>
@@ -182,7 +182,7 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
         </div>
 
         <div>
-          <label className="block text-text-secondary text-sm font-medium mb-2">Discount Type</label>
+          <label className="block text-text-secondary text-sm font-medium mb-2">What does it give?</label>
           <div className="flex gap-2">
             {(
               [
@@ -207,7 +207,7 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-text-secondary text-sm font-medium mb-2">
               {type === "percentage" ? "Discount %" : type === "flat" ? "Discount ₹" : "Value (optional)"}{" "}
@@ -222,7 +222,7 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
             />
           </div>
           <div>
-            <label className="block text-text-secondary text-sm font-medium mb-2">Min Order ₹</label>
+            <label className="block text-text-secondary text-sm font-medium mb-2">Only on orders from (₹)</label>
             <input
               type="number"
               value={minOrder}
@@ -233,10 +233,10 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {type === "percentage" && (
             <div>
-              <label className="block text-text-secondary text-sm font-medium mb-2">Max Discount ₹</label>
+              <label className="block text-text-secondary text-sm font-medium mb-2">Not more than (₹)</label>
               <input
                 type="number"
                 value={maxDiscount}
@@ -247,12 +247,12 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
             </div>
           )}
           <div>
-            <label className="block text-text-secondary text-sm font-medium mb-2">Usage Limit</label>
+            <label className="block text-text-secondary text-sm font-medium mb-2">How many times can it be used?</label>
             <input
               type="number"
               value={usageLimit}
               onChange={(e) => setUsageLimit(e.target.value)}
-              placeholder="Unlimited"
+              placeholder="As often as they like"
               className={inputCls}
             />
           </div>
@@ -272,8 +272,8 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
         </div>
 
         <div className="flex items-center justify-between pt-2 border-t border-divider">
-          <p className="text-text-primary text-sm font-medium">Active immediately</p>
-          <Switch checked={active} onChange={setActive} label="Active immediately" />
+          <p className="text-text-primary text-sm font-medium">Turn it on now</p>
+          <Switch checked={active} onChange={setActive} label="Turn it on now" />
         </div>
       </div>
     </ModalWrapper>

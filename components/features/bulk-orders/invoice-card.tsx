@@ -156,7 +156,7 @@ export function BulkInvoiceCard({
                 {generate.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Receipt className="w-4 h-4" />}
                 {generate.isPending ? "Generating…" : "Generate invoice"}
               </button>
-              {generateBlockedReason && <p className="text-[11px] text-text-tertiary mt-1.5">{generateBlockedReason}</p>}
+              {generateBlockedReason && <p className="text-xs text-text-tertiary mt-1.5">{generateBlockedReason}</p>}
             </>
           )}
         </>
@@ -239,7 +239,7 @@ export function BulkInvoiceCard({
                   <li key={`${e.at}-${i}`} className="text-xs">
                     <span className="text-text-primary">{e.label}</span>
                     {e.note && <span className="text-text-secondary"> · {e.note}</span>}
-                    <span className="block text-text-tertiary text-[11px]">{formatDateTime(e.at)}</span>
+                    <span className="block text-text-tertiary text-xs">{formatDateTime(e.at)}</span>
                   </li>
                 ))}
               </ul>
@@ -273,7 +273,7 @@ function SendResult({ result }: { result: BulkSendResult }) {
           href={result.whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-2 w-full inline-flex items-center justify-center gap-1.5 text-white font-semibold text-sm rounded-button h-10 px-4 transition-opacity hover:opacity-90"
+          className="mt-2 w-full inline-flex items-center justify-center gap-1.5 text-white font-semibold text-sm rounded-button h-11 px-4 transition-opacity hover:opacity-90"
           style={{ backgroundColor: "#25D366" }}
         >
           <MessageCircle className="w-4 h-4" /> Send on WhatsApp

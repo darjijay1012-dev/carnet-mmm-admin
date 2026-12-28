@@ -41,32 +41,6 @@ const testerCount = (d: TestModeStatus) =>
 
 const gatewayLabel = (g: TestGateway) => (g === "test" ? "Razorpay Test — no real money" : "Razorpay Live — real money");
 
-/** Top-bar pill: shows whether Test Mode is on and opens its panel. */
-export function TestModeButton() {
-  const { can } = useCan();
-  const { data } = useTestMode();
-  const [open, setOpen] = useState(false);
-  if (!can("settings:read")) return null;
-  const on = !!data?.enabled;
-  return (
-    <>
-      <button
-        onClick={() => setOpen(true)}
-        title="Test Mode — order ₹10 / ₹20 test products from the app without affecting anything else"
-        className={`flex items-center gap-1.5 h-10 px-3 rounded-input text-xs font-semibold transition-colors ${
-          on
-            ? "bg-warning text-white hover:opacity-90"
-            : "bg-[#EEEDF0] text-text-secondary hover:text-text-primary"
-        }`}
-      >
-        <FlaskConical className="w-4 h-4" />
-        Test Mode{on ? ": ON" : ""}
-      </button>
-      <TestModeModal open={open} onClose={() => setOpen(false)} />
-    </>
-  );
-}
-
 /** Banner under the top bar on every page while Test Mode is on. */
 export function TestModeBanner() {
   const { can } = useCan();
@@ -105,7 +79,7 @@ function Section({ title, children, hint }: { title: string; hint?: string; chil
   );
 }
 
-function TestModeModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function TestModeModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { can } = useCan();
   const canWrite = can("settings:write");
   const query = useTestMode();
@@ -488,7 +462,7 @@ function TestAccountsSection({ data, canWrite }: { data: TestModeStatus; canWrit
             </button>
           </div>
           {formError && <p className="text-error text-xs mt-1.5">{formError}</p>}
-          <p className="text-text-tertiary text-[11px] mt-1.5">
+          <p className="text-text-tertiary text-xs mt-1.5">
             The code is stored hashed and can&apos;t be shown again, so note it down. The customer account is created on
             the first sign-in.
           </p>
@@ -541,19 +515,19 @@ function TestAccountRow({
               {a.email}
             </span>
             <span
-              className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-pill ${
+              className={`text-xs font-semibold px-2 py-0.5 rounded-pill ${
                 a.hasAccount ? "bg-success-surface text-success" : "bg-warning-surface text-warning"
               }`}
             >
               {a.hasAccount ? "Account created" : "Not signed in yet"}
             </span>
             {!a.enabled && (
-              <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-pill bg-surface-variant text-text-secondary">
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-pill bg-surface-variant text-text-secondary">
                 Disabled
               </span>
             )}
           </div>
-          <p className="text-text-tertiary text-[11px] mt-0.5">Last sign-in: {fmtWhen(a.lastUsedAt)}</p>
+          <p className="text-text-tertiary text-xs mt-0.5">Last sign-in: {fmtWhen(a.lastUsedAt)}</p>
         </div>
         {canWrite && mode === "idle" && (
           <div className="flex items-center gap-1">

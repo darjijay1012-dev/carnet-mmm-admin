@@ -71,14 +71,14 @@ export default function BulkOrdersPage() {
                   setTab(t.v);
                   setPage(1);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-pill px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-pill h-11 px-4 text-sm font-medium whitespace-nowrap transition-colors ${
                   active ? "bg-primary text-white" : "bg-surface text-text-primary border border-divider"
                 }`}
               >
                 {t.l}
                 {!!n && (
                   <span
-                    className={`px-1.5 rounded-pill text-[10.5px] font-semibold ${
+                    className={`px-1.5 rounded-pill text-xs font-semibold ${
                       active
                         ? "bg-white/20 text-white"
                         : t.v === "received"
@@ -93,11 +93,11 @@ export default function BulkOrdersPage() {
             );
           })}
         </div>
-        <SearchInput placeholder="Search request no, business, email, phone…" value={search} onChange={setSearch} width="w-72" />
+        <SearchInput placeholder="Search by business, phone or number" value={search} onChange={setSearch} width="w-72" />
         {canWrite && (
           <button
             onClick={() => setNewBillOpen(true)}
-            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 flex items-center gap-1.5 transition-colors"
+            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 flex items-center gap-1.5 transition-colors"
           >
             <FilePlus2 className="w-4 h-4" /> New bulk bill
           </button>
@@ -107,7 +107,7 @@ export default function BulkOrdersPage() {
       {isError ? (
         <div className="bg-surface rounded-card shadow-card">
           <QueryError
-            title="Couldn't load bulk requests"
+            title="Couldn't load the bulk orders"
             detail={(error as Error)?.message}
             onRetry={() => refetch()}
             retrying={isFetching}
@@ -134,14 +134,14 @@ export default function BulkOrdersPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-text-tertiary text-xs border-b border-divider">
-                <th className="px-4 py-3 font-medium">Request no</th>
+                <th className="px-4 py-3 font-medium">Number</th>
                 <th className="px-4 py-3 font-medium">Business</th>
                 <th className="px-4 py-3 font-medium">Contact</th>
                 <th className="px-4 py-3 font-medium">Items</th>
-                <th className="px-4 py-3 font-medium text-right">Quote total</th>
+                <th className="px-4 py-3 font-medium text-right">Your price</th>
                 <th className="px-4 py-3 font-medium">Payment</th>
                 <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Created</th>
+                <th className="px-4 py-3 font-medium">Came on</th>
               </tr>
             </thead>
             <tbody>
@@ -203,7 +203,7 @@ export default function BulkOrdersPage() {
                       {total != null ? (
                         <span className="text-text-primary font-semibold">{inr2(total)}</span>
                       ) : (
-                        <span className="text-text-tertiary text-xs">Not priced</span>
+                        <span className="text-text-tertiary text-xs">No price yet</span>
                       )}
                     </td>
                     <td className="px-4 py-3">

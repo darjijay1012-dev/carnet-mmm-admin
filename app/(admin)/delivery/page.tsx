@@ -17,8 +17,8 @@ import { formatDate } from "@/lib/utils/date";
 const STATUS_TABS: { v: DeliveryStatus | "all"; label: string }[] = [
   { v: "all", label: "All" },
   { v: "Packed", label: "Packed" },
-  { v: "Dispatched", label: "Dispatched" },
-  { v: "Out for Delivery", label: "Out for Delivery" },
+  { v: "Dispatched", label: "Sent" },
+  { v: "Out for Delivery", label: "Out for delivery" },
   { v: "Delivered", label: "Delivered" },
 ];
 
@@ -93,7 +93,7 @@ export default function DeliveryPage() {
     },
     {
       accessorKey: "awb",
-      header: "AWB",
+      header: "Tracking number",
       cell: ({ row }) =>
         row.original.awb ? (
           <span className="text-text-secondary text-xs font-mono">{row.original.awb}</span>
@@ -103,14 +103,14 @@ export default function DeliveryPage() {
     },
     {
       accessorKey: "agent",
-      header: "Agent",
+      header: "Delivery person",
       cell: ({ row }) => (
         <span className="text-text-secondary text-sm">{row.original.agent ?? "—"}</span>
       ),
     },
     {
       accessorKey: "zone",
-      header: "Zone",
+      header: "Area",
       cell: ({ row }) => (
         <span className="text-text-secondary text-sm">{row.original.zone ?? "—"}</span>
       ),
@@ -122,7 +122,7 @@ export default function DeliveryPage() {
     },
     {
       accessorKey: "expectedAt",
-      header: "ETA",
+      header: "Arrives",
       cell: ({ row }) =>
         row.original.expectedAt ? (
           <span className="text-text-secondary text-sm">{formatDate(row.original.expectedAt)}</span>
@@ -134,21 +134,21 @@ export default function DeliveryPage() {
 
   return (
     <div>
-      <div className="grid grid-cols-3 gap-4 mb-5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
         <KpiCard
-          label="Dispatched (this page)"
+          label="Sent"
           value={String(counts.dispatched)}
           icon={Package}
           color="#1C2951"
         />
         <KpiCard
-          label="Out for Delivery (this page)"
+          label="Out for delivery"
           value={String(counts.out)}
           icon={Truck}
           color="#E8650A"
         />
         <KpiCard
-          label="Delivered (this page)"
+          label="Delivered"
           value={String(counts.delivered)}
           icon={Check}
           color="#2D9B4E"
@@ -165,7 +165,7 @@ export default function DeliveryPage() {
                 setStatus(t.v);
                 setPage(1);
               }}
-              className={`px-3 py-1.5 rounded-pill text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`h-11 px-4 rounded-pill text-sm font-medium whitespace-nowrap transition-colors ${
                 active ? "bg-primary text-white" : "bg-surface text-text-primary border border-divider"
               }`}
             >
@@ -174,7 +174,7 @@ export default function DeliveryPage() {
           );
         })}
         <SearchInput
-          placeholder="Search order, AWB, customer…"
+          placeholder="Search by order, customer or tracking number"
           value={search}
           onChange={(v) => {
             setSearch(v);
@@ -187,7 +187,7 @@ export default function DeliveryPage() {
       <div className="bg-surface rounded-card shadow-card overflow-hidden">
         {isLoading && rows.length === 0 ? (
           <div className="py-16 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" /> Loading deliveries…
+            <Loader2 className="w-4 h-4 animate-spin" /> Loading parcels…
           </div>
         ) : (
           <>
@@ -198,8 +198,8 @@ export default function DeliveryPage() {
               onRetry={() => refetch()}
               columns={columns}
               data={rows}
-              emptyTitle="No deliveries match"
-              emptyDescription="Try a different filter"
+              emptyTitle="No parcels here"
+              emptyDescription="A parcel shows up here once you mark its order as packed or sent."
             />
             {meta && (meta.totalPages ?? 1) > 1 && (
               <div className="flex items-center justify-between px-4 py-3 border-t border-divider">

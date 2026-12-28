@@ -94,7 +94,7 @@ export function BillingForm({
     onChange({ ...value, [k]: k === "gstin" ? e.target.value.toUpperCase().replace(/\s/g, "") : e.target.value });
 
   const field = (k: keyof BillingDraft, label: string, opts: { placeholder?: string; type?: string; span?: boolean; max?: number } = {}) => (
-    <div className={opts.span ? "col-span-2" : undefined}>
+    <div className={opts.span ? "sm:col-span-2" : undefined}>
       <label className={labelCls} htmlFor={`${idPrefix}-${k}`}>{label}</label>
       <input
         id={`${idPrefix}-${k}`}
@@ -105,12 +105,12 @@ export function BillingForm({
         maxLength={opts.max ?? 200}
         className={`${inputCls} ${errors[k] ? "border-error focus:border-error" : ""} ${k === "gstin" ? "font-mono uppercase" : ""}`}
       />
-      {errors[k] && <p className="text-error text-[11px] mt-1">{errors[k]}</p>}
+      {errors[k] && <p className="text-error text-xs mt-1">{errors[k]}</p>}
     </div>
   );
 
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {field("businessName", "Business name *", { span: true })}
       {field("contactName", "Contact person")}
       {field("phone", "Phone", { placeholder: "98765 43210", max: 20 })}

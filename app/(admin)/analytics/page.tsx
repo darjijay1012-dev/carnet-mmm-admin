@@ -22,10 +22,10 @@ import {
 import { formatINR } from "@/lib/utils/currency";
 import { formatDate } from "@/lib/utils/date";
 
-const PERIODS: { key: "7D" | "30D" | "90D"; range: AnalyticsRange }[] = [
-  { key: "7D", range: "7d" },
-  { key: "30D", range: "30d" },
-  { key: "90D", range: "90d" },
+const PERIODS: { key: "7D" | "30D" | "90D"; range: AnalyticsRange; label: string }[] = [
+  { key: "7D", range: "7d", label: "7 days" },
+  { key: "30D", range: "30d", label: "30 days" },
+  { key: "90D", range: "90d", label: "3 months" },
 ];
 
 export default function AnalyticsPage() {
@@ -51,7 +51,7 @@ export default function AnalyticsPage() {
 
   const handleToChange = (value: string) => {
     if (from && value && value < from) {
-      toast.error("End date can't be before the start date");
+      toast.error("The end is before the start");
       return;
     }
     setTo(value);
@@ -91,9 +91,9 @@ export default function AnalyticsPage() {
     setExporting(true);
     try {
       await exportAnalytics(args);
-      toast.success("Export downloaded");
+      toast.success("Downloaded");
     } catch (err) {
-      toast.error((err as Error).message || "Export failed");
+      toast.error((err as Error).message || "Couldn't download");
     } finally {
       setExporting(false);
     }
@@ -102,23 +102,25 @@ export default function AnalyticsPage() {
   return (
     <div>
       {/* Filter row */}
-      <div className="flex items-center gap-3 mb-5 -mt-2 flex-wrap">
-        <div className="flex items-center gap-2 bg-surface border border-divider rounded-input px-3 h-9 text-[12.5px] text-text-primary">
+      <div className="flex items-center gap-3 mb-5 flex-wrap">
+        <div className="flex items-center gap-2 bg-surface border border-divider rounded-input px-3 text-sm text-text-primary">
           <input
             type="date"
+            aria-label="From"
             value={from}
             max={to || today}
             onChange={(e) => handleFromChange(e.target.value)}
-            className="bg-transparent border-0 focus:outline-none text-[12.5px] text-text-primary"
+            className="h-11 bg-transparent border-0 focus:outline-none text-sm text-text-primary"
           />
-          <span className="text-text-tertiary">→</span>
+          <span className="text-text-secondary">to</span>
           <input
             type="date"
+            aria-label="To"
             value={to}
             min={from || undefined}
             max={today}
             onChange={(e) => handleToChange(e.target.value)}
-            className="bg-transparent border-0 focus:outline-none text-[12.5px] text-text-primary"
+            className="h-11 bg-transparent border-0 focus:outline-none text-sm text-text-primary"
           />
         </div>
         {(from || to) && (
@@ -127,9 +129,9 @@ export default function AnalyticsPage() {
               setFrom("");
               setTo("");
             }}
-            className="text-xs text-text-tertiary hover:text-text-primary"
+            className="h-11 px-2 text-sm font-medium text-primary hover:underline"
           >
-            Clear
+            All dates
           </button>
         )}
         <div className="flex-1" />
@@ -139,31 +141,31 @@ export default function AnalyticsPage() {
               key={p.key}
               disabled={customRangeValid}
               onClick={() => setPeriod(p.key)}
-              className={`px-3 py-1 text-xs font-medium rounded-pill transition-colors ${
+              className={`h-11 px-4 text-sm font-medium rounded-pill transition-colors ${
                 period === p.key && !customRangeValid
-                  ? "bg-accent text-text-primary"
-                  : "bg-surface-variant text-text-secondary hover:bg-accent/10"
+                  ? "bg-primary text-white"
+                  : "bg-surface text-text-primary border border-divider hover:border-primary"
               } ${customRangeValid ? "opacity-50 cursor-not-allowed" : ""}`}
             >
-              {p.key}
+              {p.label}
             </button>
           ))}
         </div>
         <button
           onClick={handleExport}
           disabled={exporting}
-          className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
+          className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
         >
           <Download className="w-3.5 h-3.5" />
-          {exporting ? "Exporting…" : "Export Report"}
+          {exporting ? "Downloading…" : "Download"}
         </button>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-4 gap-4 mb-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
         {[
           {
-            label: "Total Revenue",
+            label: "Sales",
             value: kpis.isLoading ? "…" : formatINR(kpis.data?.totalRevenue ?? 0),
             trend: kpis.data?.revenueDelta,
           },
@@ -173,12 +175,12 @@ export default function AnalyticsPage() {
             trend: kpis.data?.ordersDelta,
           },
           {
-            label: "Average Order Value",
+            label: "Average order",
             value: kpis.isLoading ? "…" : formatINR(kpis.data?.averageOrderValue ?? 0),
             trend: kpis.data?.aovDelta,
           },
           {
-            label: "New Customers",
+            label: "New customers",
             value: kpis.isLoading
               ? "…"
               : kpis.data?.customersAcquired !== undefined
@@ -197,12 +199,12 @@ export default function AnalyticsPage() {
               <p className="text-[30px] font-semibold mt-1.5 -tracking-[0.6px] text-text-primary">{value}</p>
               {hasTrend && !kpis.isLoading && (
                 <div
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-pill text-[11.5px] font-semibold mt-2 ${
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-pill text-xs font-semibold mt-2 ${
                     up ? "bg-success-surface text-success" : "bg-error-surface text-error"
                   }`}
                 >
                   {up ? "↑" : "↓"} {Math.abs(trend as number).toFixed(1)}%
-                  <span className="font-normal">vs prev. period</span>
+                  <span className="font-normal">than the time before</span>
                 </div>
               )}
             </div>
@@ -212,49 +214,49 @@ export default function AnalyticsPage() {
 
       {/* Revenue trend */}
       <div className="bg-surface rounded-card shadow-card p-5 mb-4">
-        <SectionHeader title="Revenue Trend" />
+        <SectionHeader title="Sales by day" />
         <div className="flex items-center gap-4 mb-3 text-xs">
           <div className="flex items-center gap-1.5">
             <div className="w-6 h-0.5 bg-accent rounded" />
-            <span className="text-text-secondary">Current Period</span>
+            <span className="text-text-secondary">This time</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-6 h-0.5 border-t-2 border-dashed border-primary" />
-            <span className="text-text-secondary">Previous Period</span>
+            <span className="text-text-secondary">The same time before</span>
           </div>
         </div>
         {daily.isLoading ? (
           <div className="h-[280px] flex items-center justify-center text-text-tertiary text-sm">Loading…</div>
         ) : chartData.length === 0 ? (
-          <EmptyState title="No revenue in this range" />
+          <EmptyState title="No sales in this time" />
         ) : (
           <RevenueLineChart data={chartData} showComparison height={280} />
         )}
       </div>
 
       {/* Row 2 */}
-      <div className="grid grid-cols-5 gap-4 mb-4">
-        <div className="col-span-3 bg-surface rounded-card shadow-card p-5">
-          <SectionHeader title="Revenue by Category" />
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-4">
+        <div className="lg:col-span-3 min-w-0 bg-surface rounded-card shadow-card p-5">
+          <SectionHeader title="Sales by category" />
           {categoryShare.isLoading ? (
             <div className="h-[220px] flex items-center justify-center text-text-tertiary text-sm">Loading…</div>
           ) : categoryBarData.length === 0 ? (
-            <EmptyState title="No category sales" />
+            <EmptyState title="No sales yet" />
           ) : (
             <RevenueBarChart data={categoryBarData} />
           )}
         </div>
 
-        <div className="col-span-2 bg-surface rounded-card shadow-card p-5">
-          <SectionHeader title="Top 10 Products" />
+        <div className="lg:col-span-2 min-w-0 bg-surface rounded-card shadow-card p-5">
+          <SectionHeader title="Selling best" />
           <div className="overflow-y-auto max-h-[260px]">
             <table className="w-full">
               <thead>
                 <tr className="bg-surface-variant">
                   <th className="text-left text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">#</th>
                   <th className="text-left text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Product</th>
-                  <th className="text-right text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Units</th>
-                  <th className="text-right text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Revenue</th>
+                  <th className="text-right text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Sold</th>
+                  <th className="text-right text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Sales</th>
                 </tr>
               </thead>
               <tbody>
@@ -279,22 +281,22 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Row 3 */}
-      <div className="grid grid-cols-5 gap-4">
-        <div className="col-span-3 bg-surface rounded-card shadow-card p-5">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+        <div className="lg:col-span-3 min-w-0 bg-surface rounded-card shadow-card p-5">
           <SectionHeader
-            title={customRangeValid ? "Prepaid vs COD Revenue" : "Prepaid vs COD Revenue (last 6 months)"}
+            title={customRangeValid ? "Paid online or in cash" : "Paid online or in cash (last 6 months)"}
           />
           {paymentSplit.isLoading ? (
             <div className="h-[220px] flex items-center justify-center text-text-tertiary text-sm">Loading…</div>
           ) : (paymentSplit.data ?? []).length === 0 ? (
-            <EmptyState title="No payment data" />
+            <EmptyState title="No payments yet" />
           ) : (
             <PaymentStackedChart data={paymentSplit.data ?? []} />
           )}
         </div>
 
-        <div className="col-span-2 bg-surface rounded-card shadow-card p-5">
-          <SectionHeader title="Customer Breakdown" />
+        <div className="lg:col-span-2 min-w-0 bg-surface rounded-card shadow-card p-5">
+          <SectionHeader title="New and returning customers" />
           {customerSplit.isLoading ? (
             <div className="h-[220px] flex items-center justify-center text-text-tertiary text-sm">Loading…</div>
           ) : customerSplit.isError ? (
@@ -303,7 +305,7 @@ export default function AnalyticsPage() {
               description={(customerSplit.error as Error)?.message}
             />
           ) : !hasCustomerData ? (
-            <EmptyState title="No customer activity" />
+            <EmptyState title="No customers yet" />
           ) : (
             <div className="flex flex-col items-center mt-4 space-y-4">
               {[

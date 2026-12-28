@@ -12,6 +12,7 @@ import toast from "react-hot-toast";
 
 import { StatusChip } from "@/components/shared/status-chip";
 import { EmptyState } from "@/components/shared/empty-state";
+import { NextStepButton } from "@/components/features/orders/next-step-button";
 import { OrderStatusModal } from "@/components/features/orders/order-status-modal";
 import { InvoiceCard } from "@/components/features/orders/invoice-card";
 import { ShipmentCard } from "@/components/features/orders/shipment-card";
@@ -23,8 +24,8 @@ import {
   useUpdateOrderInternalNote,
 } from "@/lib/api/orders";
 import { formatINR } from "@/lib/utils/currency";
-import { formatDate } from "@/lib/utils/date";
-import { orderStatusLabel } from "@/lib/utils/order-status";
+import { formatDate, formatWhen } from "@/lib/utils/date";
+import { nextOrderStep, orderStatusLabel, statusWords } from "@/lib/utils/order-status";
 
 const STATUS_STEPS: AdminOrderStatus[] = [
   "Placed",
@@ -72,7 +73,7 @@ export default function OrderDetailPage() {
         description={isError ? (error as Error).message : orderId}
         action={
           <Link href="/orders" className="text-accent text-sm font-medium hover:underline">
-            ← Back to Orders
+            ← Back to orders
           </Link>
         }
       />
@@ -83,59 +84,68 @@ export default function OrderDetailPage() {
   const orderAmount = (amount: number) => formatINR(amount, order.orderType === "bulk" ? 2 : 0);
   const ret = order.returnRequest;
   const openReturnId = ret && !["rejected", "refunded"].includes(ret.status) ? ret.id : null;
+  const step = openReturnId ? null : nextOrderStep(order);
 
   const handleSaveNote = async () => {
     try {
       await updateNote.mutateAsync(noteDraft);
-      toast.success("Internal note saved");
+      toast.success("Note saved");
     } catch (err) {
-      toast.error((err as Error).message || "Failed to save note");
+      toast.error((err as Error).message || "Couldn't save the note");
     }
   };
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
         <div className="flex items-center gap-3">
-          <Link href="/orders">
-            <button className="text-text-tertiary hover:text-text-primary transition-colors p-1 rounded-lg border border-divider">
-              <ChevronLeft className="w-5 h-5" />
-            </button>
+          <Link
+            href="/orders"
+            aria-label="Back to orders"
+            className="w-11 h-11 flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors rounded-lg border border-divider bg-surface"
+          >
+            <ChevronLeft className="w-5 h-5" />
           </Link>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-text-secondary text-sm">Orders</span>
-              <span className="text-text-tertiary text-sm">›</span>
-              <span className="text-text-primary text-sm font-medium">{order.id}</span>
-            </div>
-            <div className="flex items-center gap-3 mt-1">
+            <div className="flex items-center gap-x-3 gap-y-1 flex-wrap">
               <h1 className="text-text-primary font-semibold text-xl">{order.id}</h1>
               <StatusChip status={orderStatusLabel(order)} size="md" />
               {order.orderType === "bulk" && <BulkBadge size="md" />}
               {order.isTest && (
                 <span
                   title="Test Mode order: never shipped, not counted in revenue"
-                  className="text-[11px] font-bold px-2 py-0.5 rounded-pill bg-warning text-white"
+                  className="text-xs font-bold px-2 py-0.5 rounded-pill bg-warning text-white"
                 >
                   TEST{order.testGateway ? " · no real money" : " · LIVE money"}
                 </span>
               )}
             </div>
+            <p className="text-text-secondary text-sm mt-0.5">{formatWhen(order.date)}</p>
           </div>
         </div>
         {canWrite && (
           <button
             onClick={() => setStatusModalOpen(true)}
-            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 transition-colors"
+            className="border border-divider bg-surface text-text-primary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant transition-colors"
           >
-            Update Status
+            Change status or cancel
           </button>
         )}
       </div>
 
+      {step && canWrite && (
+        <div className="bg-accent-light rounded-card p-4 lg:p-5 mb-4 flex items-center justify-between gap-4 flex-wrap">
+          <div className="min-w-0">
+            <p className="text-accent-dark text-sm font-semibold">Do this next</p>
+            <p className="text-text-primary text-base mt-0.5">{step.hint}</p>
+          </div>
+          <NextStepButton order={order} big />
+        </div>
+      )}
+
       {order.status !== "Cancelled" && (
-        <div className="bg-surface rounded-card shadow-card p-5 mb-4">
-          <div className="flex items-center justify-between relative">
+        <div className="bg-surface rounded-card shadow-card px-2 py-5 lg:p-5 mb-4">
+          <div className="flex items-start justify-between relative">
             <div className="absolute top-4 left-4 right-4 h-0.5 bg-divider z-0" />
             {STATUS_STEPS.map((step, idx) => {
               const done = idx < currentStepIndex;
@@ -164,7 +174,7 @@ export default function OrderDetailPage() {
                       done ? "text-success" : active ? "text-accent" : "text-text-tertiary"
                     }`}
                   >
-                    {step}
+                    {statusWords(step)}
                   </span>
                 </div>
               );
@@ -173,33 +183,39 @@ export default function OrderDetailPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-4">
-        <div className="col-span-2 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 space-y-4 min-w-0">
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-4 flex items-center gap-2">
               <Package className="w-4 h-4 text-text-secondary" />
-              Order Items
+              What they ordered
             </h3>
-            <table className="w-full">
+            <table className="w-full max-sm:[&_:is(td,th)]:px-1.5">
               <thead>
                 <tr className="bg-surface-variant">
                   <th className="text-left text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Product</th>
                   <th className="text-center text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Qty</th>
-                  <th className="text-right text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Unit Price</th>
+                  <th className="text-right text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9 hidden sm:table-cell">Price</th>
                   <th className="text-right text-text-secondary font-medium text-xs uppercase tracking-wider px-3 h-9">Total</th>
                 </tr>
               </thead>
               <tbody>
                 {order.items.map((item, idx) => (
                   <tr key={`${item.productId}-${idx}`} className="border-b border-divider h-[52px]">
-                    <td className="px-3">
-                      <p className="text-text-primary text-sm font-medium">{item.name}</p>
-                      {item.variant && (
-                        <p className="text-text-tertiary text-xs">{item.variant}</p>
-                      )}
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center gap-3">
+                        {item.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={item.imageUrl} alt="" className="w-12 h-12 rounded-lg object-cover bg-surface-variant flex-shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-text-primary text-[15px] font-medium">{item.name}</p>
+                          {item.variant && <p className="text-text-primary text-sm">{item.variant}</p>}
+                        </div>
+                      </div>
                     </td>
-                    <td className="px-3 text-center text-text-secondary text-sm">{item.qty}</td>
-                    <td className="px-3 text-right text-text-secondary text-sm">{orderAmount(item.unitPrice)}</td>
+                    <td className="px-3 text-center text-text-primary text-base font-semibold">{item.qty}</td>
+                    <td className="px-3 text-right text-text-secondary text-sm hidden sm:table-cell">{orderAmount(item.unitPrice)}</td>
                     <td className="px-3 text-right text-text-primary font-semibold text-sm">{orderAmount(item.total)}</td>
                   </tr>
                 ))}
@@ -208,13 +224,13 @@ export default function OrderDetailPage() {
 
             <div className="mt-4 space-y-2 pt-3 border-t border-divider">
               <div className="flex justify-between text-sm">
-                <span className="text-text-secondary">Items Subtotal</span>
+                <span className="text-text-secondary">Items</span>
                 <span className="text-text-primary">
                   {orderAmount(order.items.reduce((s, i) => s + i.total, 0))}
                 </span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-text-secondary">Delivery Charge</span>
+                <span className="text-text-secondary">Delivery</span>
                 <span className="text-text-primary">
                   {(order.deliveryCharge ?? 0) === 0 ? "FREE" : orderAmount(order.deliveryCharge ?? 0)}
                 </span>
@@ -233,9 +249,9 @@ export default function OrderDetailPage() {
           </div>
 
           <div className="bg-surface rounded-card shadow-card p-5">
-            <h3 className="text-text-primary font-semibold text-base mb-4">Activity Timeline</h3>
+            <h3 className="text-text-primary font-semibold text-base mb-4">What happened so far</h3>
             {order.timeline.length === 0 ? (
-              <p className="text-text-tertiary text-sm">No timeline events yet.</p>
+              <p className="text-text-tertiary text-sm">Nothing yet.</p>
             ) : (
               <div className="space-y-4">
                 {order.timeline.map((event, idx) => (
@@ -247,19 +263,12 @@ export default function OrderDetailPage() {
                       )}
                     </div>
                     <div className="flex-1 pb-1">
-                      <p className="text-text-primary text-sm font-medium">{event.action}</p>
+                      <p className="text-text-primary text-sm font-medium">{statusWords(event.action)}</p>
                       <div className="flex items-center gap-2 mt-0.5">
                         <span className="text-text-tertiary text-xs">
-                          {event.timestamp
-                            ? `${formatDate(event.timestamp)} · ${new Date(
-                                event.timestamp,
-                              ).toLocaleTimeString("en-IN", {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}`
-                            : "Pending"}
+                          {event.timestamp ? formatWhen(event.timestamp) : "Not yet"}
                         </span>
-                        {event.by && (
+                        {event.by && event.by !== "System" && (
                           <>
                             <span className="text-text-tertiary text-xs">·</span>
                             <span className="text-text-tertiary text-xs">{event.by}</span>
@@ -284,7 +293,13 @@ export default function OrderDetailPage() {
             <div className="mt-2 space-y-1.5">
               <div className="flex items-center gap-2 text-text-secondary text-sm">
                 <Phone className="w-3.5 h-3.5 text-text-tertiary flex-shrink-0" />
-                {order.customerPhone}
+                {order.customerPhone ? (
+                  <a href={`tel:${order.customerPhone}`} className="h-11 inline-flex items-center text-primary text-base font-medium hover:underline">
+                    {order.customerPhone}
+                  </a>
+                ) : (
+                  "No phone number"
+                )}
               </div>
               {order.customerEmail && (
                 <div className="flex items-center gap-2 text-text-secondary text-sm">
@@ -300,12 +315,10 @@ export default function OrderDetailPage() {
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
               <MapPin className="w-4 h-4 text-text-secondary" />
-              Delivery Address
+              Deliver to
             </h3>
-            <p className="text-text-secondary text-sm leading-relaxed">{order.address}</p>
-            {order.zone && (
-              <p className="text-text-tertiary text-xs mt-2">Zone: {order.zone}</p>
-            )}
+            <p className="text-text-primary text-sm leading-relaxed">{order.address}</p>
+            {order.zone && order.zone !== "—" && <p className="text-text-secondary text-xs mt-2">Area: {order.zone}</p>}
           </div>
 
           {ret && (
@@ -325,20 +338,20 @@ export default function OrderDetailPage() {
                 </div>
                 {ret.pickup ? (
                   <div className="flex justify-between text-sm">
-                    <span className="text-text-secondary">Return AWB</span>
+                    <span className="text-text-secondary">Return tracking number</span>
                     <span className="text-text-primary font-mono text-xs text-right">
                       {ret.pickup.awb}
                       {ret.pickup.courierLabel ? ` · ${ret.pickup.courierLabel}` : ""}
                     </span>
                   </div>
                 ) : (
-                  openReturnId && <p className="text-text-tertiary text-xs">No return pickup booked yet.</p>
+                  openReturnId && <p className="text-text-tertiary text-xs">Pickup is not booked yet.</p>
                 )}
                 <Link
                   href={`/returns?open=${ret.id}`}
                   className="block text-center border border-primary text-primary font-medium text-sm rounded-button h-9 leading-9 hover:bg-primary-surface transition-colors"
                 >
-                  Manage return & refund
+                  Open the return
                 </Link>
               </div>
             </div>
@@ -348,11 +361,11 @@ export default function OrderDetailPage() {
             <div className="bg-surface rounded-card shadow-card p-5">
               <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
                 <Truck className="w-4 h-4 text-text-secondary" />
-                {ret ? "Delivery shipment" : "Shipment"}
+                {ret ? "First delivery" : "Parcel"}
               </h3>
               {openReturnId && (
                 <p className="text-text-tertiary text-xs mb-2">
-                  Original delivery. Hidden from the customer while the return is open.
+                  The customer does not see this while the return is open.
                 </p>
               )}
               <div className="space-y-2">
@@ -363,12 +376,12 @@ export default function OrderDetailPage() {
                   </div>
                 )}
                 <div className="flex justify-between text-sm">
-                  <span className="text-text-secondary">AWB</span>
+                  <span className="text-text-secondary">Tracking number</span>
                   <span className="text-text-primary font-mono text-xs">{order.awb}</span>
                 </div>
                 {order.trackingUrl && (
                   <div className="flex justify-between text-sm">
-                    <span className="text-text-secondary">Tracking</span>
+                    <span className="text-text-secondary">Where is it?</span>
                     <a
                       href={order.trackingUrl}
                       target="_blank"
@@ -381,7 +394,7 @@ export default function OrderDetailPage() {
                 )}
                 {order.agent && (
                   <div className="flex justify-between text-sm">
-                    <span className="text-text-secondary">Agent</span>
+                    <span className="text-text-secondary">Delivery person</span>
                     <span className="text-text-primary">{order.agent}</span>
                   </div>
                 )}
@@ -396,12 +409,12 @@ export default function OrderDetailPage() {
             </h3>
             <div className="space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="text-text-secondary">Method</span>
-                <span className="text-text-primary font-medium">{order.paymentMethod}</span>
+                <span className="text-text-secondary">Paid by</span>
+                <span className="text-text-primary font-medium">{order.paymentMethod === "COD" ? "Cash on delivery" : order.paymentMethod}</span>
               </div>
               {order.razorpayId && (
                 <div className="flex justify-between text-sm">
-                  <span className="text-text-secondary">Gateway ID</span>
+                  <span className="text-text-secondary">Payment number</span>
                   <span className="text-text-tertiary font-mono text-xs">{order.razorpayId}</span>
                 </div>
               )}
@@ -426,7 +439,7 @@ export default function OrderDetailPage() {
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
               <FileText className="w-4 h-4 text-text-secondary" />
-              Internal Note
+              Private note
             </h3>
             <textarea
               rows={3}
@@ -434,16 +447,16 @@ export default function OrderDetailPage() {
               readOnly={!canWrite}
               maxLength={2000}
               onChange={(e) => setNoteDraft(e.target.value)}
-              placeholder="Add a private note about this order…"
+              placeholder="Only you and your staff can see it"
               className="bg-surface-variant border border-divider rounded-input px-3 py-2 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal resize-none"
             />
             {canWrite && (
               <button
                 onClick={handleSaveNote}
                 disabled={updateNote.isPending || noteDraft === (order.internalNote ?? "")}
-                className="mt-2 border border-primary text-primary font-medium text-sm rounded-button h-9 px-4 hover:bg-primary-surface transition-colors w-full disabled:opacity-50"
+                className="mt-2 border border-primary text-primary font-medium text-sm rounded-button h-11 px-4 hover:bg-primary-surface transition-colors w-full disabled:opacity-50"
               >
-                {updateNote.isPending ? "Saving…" : "Save Note"}
+                {updateNote.isPending ? "Saving…" : "Save note"}
               </button>
             )}
           </div>
@@ -457,6 +470,7 @@ export default function OrderDetailPage() {
         orderId={order.id}
         openReturnId={openReturnId}
         currentEta={order.expectedDeliveryAt}
+        currentAwb={order.awb}
       />
     </div>
   );

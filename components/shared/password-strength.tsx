@@ -44,9 +44,9 @@ export function PasswordStrengthMeter({ password }: { password: string }) {
           />
         ))}
       </div>
-      <p className="text-[11.5px] text-text-tertiary mt-1.5">
+      <p className="text-xs text-text-tertiary mt-1.5">
         {label ? <span className="font-medium text-text-secondary">{label}. </span> : null}
-        At least {MIN_PASSWORD_LENGTH} characters; mix upper &amp; lower case, numbers and symbols.
+        At least {MIN_PASSWORD_LENGTH} characters. Mix big and small letters, numbers and symbols.
       </p>
     </div>
   );

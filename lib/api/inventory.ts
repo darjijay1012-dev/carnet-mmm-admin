@@ -19,8 +19,8 @@ export interface InventoryRow {
   /** "Draft" = hidden from the store (inactive product). */
   status: "In Stock" | "Low Stock" | "Out of Stock" | "Draft";
   imageUrl?: string | null;
-  /** Set for a product that comes in colours: stock is kept for each. */
-  colors?: { id: string; name: string; colorHex: string | null; sku: string | null; stock: number }[];
+  /** Set for a product with sizes, colours…: stock is kept for each combination. */
+  choices?: { id: string; name: string; colorHex: string | null; sku: string | null; stock: number }[];
 }
 
 export interface InventoryListArgs {

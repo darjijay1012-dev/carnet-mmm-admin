@@ -42,7 +42,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        <div className="absolute bottom-8 left-0 right-0 text-center text-[11px] text-white/40">
+        <div className="absolute bottom-8 left-0 right-0 text-center text-xs text-white/40">
           © 2026 Carnet MMM · Made in Godhra
         </div>
       </div>
@@ -51,7 +51,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
       <div className="w-1/2 h-full bg-background flex items-center justify-center p-12">
         <div className="w-[400px] bg-surface rounded-modal p-9 shadow-card-md">
           {children}
-          <div className="text-center text-[11px] text-text-tertiary mt-7 flex items-center justify-center gap-1.5">
+          <div className="text-center text-xs text-text-tertiary mt-7 flex items-center justify-center gap-1.5">
             <ShieldCheck className="w-3 h-3" />
             Secured by 256-bit SSL · Carnet MMM v1.0.0
           </div>

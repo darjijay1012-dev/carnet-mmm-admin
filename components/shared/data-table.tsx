@@ -63,7 +63,7 @@ export function DataTable<T>({
               {hg.headers.map((header) => (
                 <th
                   key={header.id}
-                  className="text-left text-text-secondary font-medium text-xs uppercase tracking-wider px-4 h-11 border-b border-divider select-none"
+                  className="text-left text-text-secondary font-medium text-[13px] px-4 h-11 border-b border-divider select-none"
                   style={{ width: header.getSize() !== 150 ? header.getSize() : undefined }}
                   onClick={header.column.getToggleSortingHandler()}
                 >

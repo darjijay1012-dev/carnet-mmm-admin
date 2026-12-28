@@ -66,21 +66,21 @@ export function InvoiceCard({ order }: { order: AdminOrderDetail }) {
         to: recipient || undefined,
         message: message.trim() || undefined,
       });
-      toast.success(`Invoice ${res.invoiceNumber} sent to ${res.to}`);
+      toast.success(`Bill ${res.invoiceNumber} sent to ${res.to}`);
       setMessage("");
     } catch (err) {
-      toast.error((err as Error).message || "Failed to send invoice");
+      toast.error((err as Error).message || "Couldn't send the bill");
     }
   };
 
   const btn =
-    "flex-1 inline-flex items-center justify-center gap-1.5 border border-primary text-primary font-medium text-sm rounded-button h-9 px-3 hover:bg-primary-surface transition-colors disabled:opacity-50";
+    "flex-1 inline-flex items-center justify-center gap-1.5 border border-primary text-primary font-medium text-sm rounded-button h-11 px-3 hover:bg-primary-surface transition-colors disabled:opacity-50";
 
   return (
     <div className="bg-surface rounded-card shadow-card p-5">
       <h3 className="text-text-primary font-semibold text-base mb-1 flex items-center gap-2">
         <Receipt className="w-4 h-4 text-text-secondary" />
-        Invoice
+        Bill
       </h3>
       {order.invoiceNumber && (
         <p className="text-text-tertiary text-xs font-mono mb-3">{order.invoiceNumber}</p>
@@ -90,9 +90,9 @@ export function InvoiceCard({ order }: { order: AdminOrderDetail }) {
         <p className="text-text-secondary text-sm mt-2">
           {order.invoiceUnavailableReason === "PAYMENT_PENDING"
             ? order.paymentMethod === "COD"
-              ? "The invoice is issued once the cash-on-delivery payment is collected. Reconcile the cash under COD to unlock it."
-              : "The invoice is issued once the online payment is received. This order has not been paid yet."
-            : "The invoice is issued once the order is confirmed. Update the status to Confirmed to generate it."}
+              ? "You can make the bill once you have the cash. Mark it as collected under Money → Cash on delivery."
+              : "You can make the bill once the customer has paid."
+            : "Confirm the order first, then you can make the bill."}
         </p>
       ) : (
         <>
@@ -108,7 +108,7 @@ export function InvoiceCard({ order }: { order: AdminOrderDetail }) {
           </div>
 
           <div className="mt-4 space-y-2">
-            <label className="text-text-secondary text-xs font-medium block">Email invoice to</label>
+            <label className="text-text-secondary text-xs font-medium block">Send the bill by email to</label>
             <input
               type="email"
               value={to}
@@ -127,14 +127,14 @@ export function InvoiceCard({ order }: { order: AdminOrderDetail }) {
             <button
               onClick={onEmail}
               disabled={emailInvoice.isPending}
-              className="w-full inline-flex items-center justify-center gap-1.5 bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-9 px-4 transition-colors disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-1.5 bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 transition-colors disabled:opacity-50"
             >
               {emailInvoice.isPending ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <Mail className="w-4 h-4" />
               )}
-              {emailInvoice.isPending ? "Sending…" : "Send Invoice"}
+              {emailInvoice.isPending ? "Sending…" : "Send bill"}
             </button>
           </div>
         </>

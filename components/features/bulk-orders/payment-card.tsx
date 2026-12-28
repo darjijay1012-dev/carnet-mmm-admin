@@ -113,7 +113,7 @@ export function BulkPaymentCard({ req, canWrite }: { req: BulkRequestAdmin; canW
         </h3>
         <PaymentChip status={req.payment?.status} />
       </div>
-      <p className="text-[11px] text-text-tertiary mb-3">Recorded by hand. Customers don&apos;t pay for bulk orders in the app.</p>
+      <p className="text-xs text-text-tertiary mb-3">Recorded by hand. Customers don&apos;t pay for bulk orders in the app.</p>
 
       <div className="space-y-3">
         <div className="flex items-center bg-surface-variant rounded-input p-0.5 h-9" role="group" aria-label="Payment status">
@@ -150,10 +150,10 @@ export function BulkPaymentCard({ req, canWrite }: { req: BulkRequestAdmin; canW
                 className={`${inputCls} ${amountErr ? "border-error" : ""}`}
               />
               {amountErr ? (
-                <p className="text-error text-[11px] mt-1">{amountErr}</p>
+                <p className="text-error text-xs mt-1">{amountErr}</p>
               ) : (
                 due != null && (
-                  <p className="text-text-tertiary text-[11px] mt-1">
+                  <p className="text-text-tertiary text-xs mt-1">
                     Total {inr2(due)}
                     {balance != null && balance > 0 ? ` · balance ${inr2(balance)}` : ""}
                   </p>

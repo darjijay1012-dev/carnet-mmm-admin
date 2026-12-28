@@ -26,12 +26,12 @@ import { API_BASE_URL } from "@/lib/api/config";
 type Tab = "general" | "payments" | "shipping" | "notifications" | "tax" | "advanced";
 
 const TABS: { v: Tab; label: string }[] = [
-  { v: "general", label: "General" },
+  { v: "general", label: "My shop" },
   { v: "payments", label: "Payments" },
-  { v: "shipping", label: "Shipping" },
-  { v: "notifications", label: "Notifications" },
-  { v: "tax", label: "Tax" },
-  { v: "advanced", label: "Advanced" },
+  { v: "shipping", label: "Delivery" },
+  { v: "notifications", label: "Emails" },
+  { v: "tax", label: "GST" },
+  { v: "advanced", label: "Close the shop" },
 ];
 
 /**
@@ -89,9 +89,9 @@ const TAB_FIELDS: Record<Tab, { section: SettingsSection; keys: string[] }[]> = 
 };
 
 const PAYMENT_MODES: { v: PaymentMode; label: string; help: string }[] = [
-  { v: "both", label: "Accept both", help: "Customers choose COD or online payment." },
-  { v: "prepaid_only", label: "Prepaid only", help: "Every order must be paid online. COD is hidden in the app." },
-  { v: "cod_only", label: "COD only", help: "Online payment is hidden. All orders are cash on delivery." },
+  { v: "both", label: "Both", help: "Customers choose cash on delivery or online payment." },
+  { v: "prepaid_only", label: "Only online", help: "Every order must be paid online first." },
+  { v: "cod_only", label: "Only cash on delivery", help: "Nobody can pay online." },
 ];
 
 const GST_RATES = [0, 5, 12, 18, 28];
@@ -102,7 +102,7 @@ const DELIVERY_MODES: { v: DeliveryChargeMode; label: string; help: string }[] =
     label: "By weight and state",
     help: "Order weight (product weight × qty) × the per-kg rate for the customer's state.",
   },
-  { v: "flat", label: "Flat fee", help: "The same fee on every order, whatever the weight or state." },
+  { v: "flat", label: "One price for everyone", help: "The same delivery charge on every order." },
 ];
 
 /** Mirrors storeSettings.priceDelivery on the backend. */
@@ -118,8 +118,8 @@ function DeliveryExample({ shipping, homeState }: { shipping: AdminSettings["shi
   const rows = [1.2, 10, 20].map((kg) => ({ kg, inS: chargeFor(shipping, kg, true), outS: chargeFor(shipping, kg, false) }));
   return (
     <div className="rounded-card border border-divider bg-surface-variant px-3.5 py-2.5">
-      <p className="text-[11px] uppercase tracking-wide text-text-tertiary font-medium mb-1.5">
-        What the customer pays (below the free-delivery threshold)
+      <p className="text-xs uppercase tracking-wide text-text-tertiary font-medium mb-1.5">
+        What the customer pays
       </p>
       <table className="w-full text-[12.5px]">
         <thead>
@@ -156,7 +156,7 @@ const SHIPMENT_TRIGGERS: { v: ShipmentTrigger; label: string; help: string }[] =
     label: "As soon as it's placed",
     help: "COD orders immediately; online orders once payment is captured.",
   },
-  { v: "off", label: "Manually", help: "Only when you press “Create shipment” on the order page." },
+  { v: "off", label: "Manually", help: "Only when you press “Book a courier” on the order page." },
 ];
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -184,7 +184,7 @@ function Label({ children }: { children: React.ReactNode }) {
 }
 
 function Hint({ children }: { children?: React.ReactNode }) {
-  return children ? <p className="text-[11px] text-text-tertiary mt-1">{children}</p> : null;
+  return children ? <p className="text-xs text-text-tertiary mt-1">{children}</p> : null;
 }
 
 function Field({
@@ -322,7 +322,7 @@ function Toggle({
     <div className="flex items-center justify-between gap-4 py-2">
       <div>
         <p className="text-sm font-medium text-text-primary">{label}</p>
-        {description && <p className="text-[11.5px] text-text-tertiary mt-0.5">{description}</p>}
+        {description && <p className="text-xs text-text-tertiary mt-0.5">{description}</p>}
       </div>
       <Switch checked={on} onChange={onChange} label={label} />
     </div>
@@ -365,7 +365,7 @@ function CopyUrl({ url }: { url: string }) {
             () => toast.error("Couldn't copy"),
           );
         }}
-        className="border border-divider text-text-secondary text-xs rounded-button h-8 px-3 hover:bg-surface"
+        className="border border-divider text-text-secondary text-xs rounded-button h-11 px-3 hover:bg-surface"
       >
         Copy
       </button>
@@ -379,15 +379,13 @@ function TestButton({ label, pending, onClick }: { label: string; pending: boole
       type="button"
       onClick={onClick}
       disabled={pending}
-      className="border border-divider text-text-secondary text-sm rounded-button h-10 px-4 hover:bg-surface-variant disabled:opacity-50 inline-flex items-center gap-2"
+      className="border border-divider text-text-secondary text-sm rounded-button h-11 px-4 hover:bg-surface-variant disabled:opacity-50 inline-flex items-center gap-2"
     >
       {pending && <Loader2 className="w-4 h-4 animate-spin" />}
       {pending ? "Testing…" : label}
     </button>
   );
 }
-
-const SERVER_ENV_NOTE = "Credentials are environment variables on the server (Render → Environment), not stored here.";
 
 /** Rounds to 3 decimals (chargeable-weight maths). */
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -495,7 +493,7 @@ export default function SettingsPage() {
     // A skeleton in the shape of the form reads as "nearly there" rather than
     // the bare "Loading settings…" line, which looked stuck on a cold start.
     return (
-      <div className="bg-surface rounded-card shadow-card p-6 max-w-4xl">
+      <div className="bg-surface rounded-card shadow-card p-4 lg:p-6 max-w-4xl">
         <FormSkeleton fields={7} />
       </div>
     );
@@ -525,7 +523,7 @@ export default function SettingsPage() {
             <button
               key={t.v}
               onClick={() => setTab(t.v)}
-              className={`relative px-4 py-2 rounded-pill text-sm font-medium transition-colors ${
+              className={`relative h-11 px-4 rounded-pill text-sm font-medium transition-colors ${
                 active ? "bg-primary text-white" : "bg-surface text-text-primary border border-divider"
               }`}
             >
@@ -538,11 +536,10 @@ export default function SettingsPage() {
         })}
       </div>
 
-      <div className="bg-surface rounded-card shadow-card p-6 max-w-4xl">
+      <div className="bg-surface rounded-card shadow-card p-4 lg:p-6 max-w-4xl">
         {!canWrite && (
           <p className="text-xs text-text-secondary bg-surface-variant rounded-input px-3 py-2 mb-4">
-            You can view these settings but not change them. Ask a Super Admin for the
-            &ldquo;settings:write&rdquo; permission.
+            You can see these settings but not change them. Ask the owner if you need to.
           </p>
         )}
         {/* A read-only role sees the same form with every control disabled. */}
@@ -550,44 +547,44 @@ export default function SettingsPage() {
         {tab === "general" && (
           <div className="space-y-4">
             <Field
-              label="Store Name"
+              label="Shop name"
               value={draft.general?.storeName ?? ""}
               onChange={(v) => merge("general", { storeName: v })}
               maxLength={80}
-              hint="Shown in emails and on the invoice."
+              hint="On emails and bills."
             />
             <Field
-              label="Legal Name"
+              label="Registered name"
               value={draft.general?.legalName ?? ""}
               onChange={(v) => merge("general", { legalName: v })}
               maxLength={120}
-              hint="Registered entity on the GST invoice — not the brand name."
+              hint="As on your GST certificate. It is printed on bills."
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field
-                label="Store Email"
+                label="Shop email"
                 type="email"
                 value={draft.general?.storeEmail ?? ""}
                 onChange={(v) => merge("general", { storeEmail: v })}
-                hint="Printed on invoices; receives the daily digest and low-stock alerts."
+                hint="On bills. You also get the daily summary and stock warnings here."
               />
               <Field
-                label="Store Phone"
+                label="Shop phone"
                 value={draft.general?.storePhone ?? ""}
                 onChange={(v) => merge("general", { storePhone: v })}
                 maxLength={30}
-                hint="Printed on invoices and in the support line."
+                hint="On bills, and for customers who need help."
               />
             </div>
             <Field
-              label="Short Address"
+              label="Short address"
               value={draft.general?.storeAddress ?? ""}
               onChange={(v) => merge("general", { storeAddress: v })}
               maxLength={200}
-              hint="One-line address, used when the invoice address below is empty."
+              hint="Used only when the address below is empty."
             />
             <TextArea
-              label="Invoice Address (one line per row, max 4)"
+              label="Address on bills (up to 4 lines)"
               value={addressText}
               rows={3}
               onChange={(v) => {
@@ -600,29 +597,24 @@ export default function SettingsPage() {
                     .slice(0, 4),
                 });
               }}
-              hint="Exactly as it should print under the seller name on every invoice."
+              hint="Printed on bills exactly like this."
             />
             <Field
-              label="Authorised Signatory"
+              label="Who signs the bills?"
               value={draft.general?.authorisedSignatory ?? ""}
               onChange={(v) => merge("general", { authorisedSignatory: v })}
               maxLength={80}
-              hint="Name printed above the signature line on invoices."
+              hint="This name is printed above the signature."
             />
-            <p className="text-[11.5px] text-text-tertiary">
-              Currency is INR and all times use India Standard Time (Asia/Kolkata); both are fixed by the payment
-              gateway and the scheduler.
-            </p>
           </div>
         )}
 
         {tab === "payments" && (
           <div className="space-y-5">
             <div>
-              <p className="text-sm font-semibold text-text-primary">Order acceptance</p>
-              <p className="text-[11.5px] text-text-tertiary mt-0.5 mb-3">
-                Controls which payment methods the mobile app offers at checkout. The server rejects any order that
-                uses a method disabled here.
+              <p className="text-sm font-semibold text-text-primary">How can customers pay?</p>
+              <p className="text-xs text-text-tertiary mt-0.5 mb-3">
+                The app offers only what you choose here.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {PAYMENT_MODES.map((m) => {
@@ -644,7 +636,7 @@ export default function SettingsPage() {
                         />
                         <span className="text-sm font-semibold text-text-primary">{m.label}</span>
                       </div>
-                      <p className="text-[11.5px] text-text-tertiary leading-snug">{m.help}</p>
+                      <p className="text-xs text-text-tertiary leading-snug">{m.help}</p>
                     </button>
                   );
                 })}
@@ -652,52 +644,52 @@ export default function SettingsPage() {
             </div>
 
             <div className="rounded-card border border-divider bg-surface-variant px-3.5 py-2.5">
-              <p className="text-[11px] uppercase tracking-wide text-text-tertiary font-medium mb-1">
-                App checkout will show
+              <p className="text-xs uppercase tracking-wide text-text-tertiary font-medium mb-1">
+                Customers will see
               </p>
               <p className="text-sm text-text-primary">{checkoutPreview}</p>
             </div>
 
             {!onlineWorks && !codWorks && (
               <Warning>
-                With these settings <b>no payment method is available</b> and customers cannot place orders. Turn on
-                Razorpay or switch the mode to allow COD.
+                Like this <b>nobody can order</b>: online payment is off, and cash on delivery is not allowed. Turn one
+                of them on.
               </Warning>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <NumField
-                label="COD minimum order (₹)"
+                label="Cash on delivery: smallest order (₹)"
                 value={draft.payments?.codMinOrder}
                 onChange={(v) => merge("payments", { codMinOrder: Math.round(v) })}
-                hint="0 for no minimum"
+                hint="0 = any amount"
                 disabled={codFieldsDisabled}
               />
               <NumField
-                label="COD maximum order (₹)"
+                label="Cash on delivery: biggest order (₹)"
                 value={draft.payments?.codMaxOrder}
                 onChange={(v) => merge("payments", { codMaxOrder: Math.round(v) })}
-                hint="0 for no ceiling"
+                hint="0 = any amount"
                 disabled={codFieldsDisabled}
               />
             </div>
 
             <Field
-              label="Message shown when COD is unavailable"
+              label="What to tell customers when they can't pay cash"
               value={draft.payments?.codDisabledMessage ?? ""}
               onChange={(v) => merge("payments", { codDisabledMessage: v })}
               maxLength={300}
-              hint="Shown to the customer verbatim in the app."
+              hint="They see exactly these words."
             />
             <Field
-              label="Message shown when online payment is unavailable"
+              label="What to tell customers when they can't pay online"
               value={draft.payments?.onlineDisabledMessage ?? ""}
               onChange={(v) => merge("payments", { onlineDisabledMessage: v })}
               maxLength={300}
-              hint="Shown when the mode is COD only or Razorpay is switched off."
+              hint="They see exactly these words."
             />
             <TextArea
-              label="Pincodes where COD is not offered"
+              label="Pincodes without cash on delivery"
               value={pincodeText}
               rows={2}
               disabled={codFieldsDisabled}
@@ -719,15 +711,15 @@ export default function SettingsPage() {
 
             <div className="pt-1 border-t border-divider" />
             <Toggle
-              label="Online payment (Razorpay) enabled"
-              description="Turn off to hide online payment at checkout, even in 'Accept both' mode."
+              label="Online payment is on"
+              description="Turn off if online payment has a problem. Customers can then only pay cash."
               on={razorpayOn}
               onChange={(v) => merge("payments", { razorpayEnabled: v })}
             />
             {integrations && (
               <div className="rounded-card border border-divider px-3.5 py-2.5">
                 <StatusRow
-                  label="Razorpay credentials"
+                  label="Connected to Razorpay"
                   ok={integrations.razorpay.configured}
                   detail={
                     integrations.razorpay.configured
@@ -735,28 +727,25 @@ export default function SettingsPage() {
                       : null
                   }
                 />
-                <p className="text-[11px] text-text-tertiary mt-1">{SERVER_ENV_NOTE}</p>
               </div>
             )}
             {integrations?.razorpay.mode === "test" && (
-              <Warning>Razorpay is in <b>TEST</b> mode — customers cannot make real payments.</Warning>
+              <Warning>Online payment is only being tested. Customers can&apos;t pay real money yet.</Warning>
             )}
-            <div className="rounded-card border border-divider bg-surface-variant px-3.5 py-2.5">
-              <p className="text-[11px] uppercase tracking-wide text-text-tertiary font-medium mb-1">
-                Payment webhook
-              </p>
+            <details className="rounded-card border border-divider bg-surface-variant px-3.5 py-2.5">
+              <summary className="text-sm text-text-secondary cursor-pointer min-h-7">For the developer: payment webhook</summary>
               <p className="text-[12px] text-text-secondary mb-1.5">
                 In Razorpay → Settings → Webhooks (live and test mode), the webhook URL must be exactly this. If the
                 backend has moved to a new address, update it there too, or paid orders will not be confirmed
                 automatically:
               </p>
               <CopyUrl url={`${API_BASE_URL}/webhooks/razorpay`} />
-              <p className="text-[11px] text-text-tertiary mt-1.5">
+              <p className="text-xs text-text-tertiary mt-1.5">
                 Use the same secret as RAZORPAY_WEBHOOK_SECRET (or RAZORPAY_TEST_WEBHOOK_SECRET for test mode).
               </p>
-            </div>
+            </details>
             <TestButton
-              label="Test Razorpay"
+              label="Check that online payment works"
               pending={testRzp.isPending}
               onClick={() => handleTest(() => testRzp.mutateAsync())}
             />
@@ -787,7 +776,7 @@ export default function SettingsPage() {
                         />
                         <span className="text-sm font-semibold text-text-primary">{m.label}</span>
                       </div>
-                      <p className="text-[11.5px] text-text-tertiary leading-snug">{m.help}</p>
+                      <p className="text-xs text-text-tertiary leading-snug">{m.help}</p>
                     </button>
                   );
                 })}
@@ -810,46 +799,46 @@ export default function SettingsPage() {
                     hint="Every other state."
                   />
                   <NumField
-                    label="Round weight up to (kg)"
+                    label="Round the weight up to (kg)"
                     step={0.1}
                     value={draft.shipping?.weightSlabKg}
                     onChange={(v) => merge("shipping", { weightSlabKg: v })}
-                    hint="Couriers bill in slabs: with 0.5, a 1.2 kg order is charged as 1.5 kg. 0 = exact weight."
+                    hint="With 0.5, an order of 1.2 kg counts as 1.5 kg. 0 = the exact weight."
                   />
                   <NumField
-                    label="Default product weight (kg)"
+                    label="When a product has no weight, use (kg)"
                     step={0.1}
                     value={draft.shipping?.defaultProductWeightKg}
                     onChange={(v) => merge("shipping", { defaultProductWeightKg: v })}
-                    hint="Used for products whose weight hasn't been entered."
+                    hint="Better: fill in the weight on the product."
                   />
                 </div>
                 <DeliveryExample shipping={draft.shipping} homeState={homeState} />
               </>
             ) : (
               <NumField
-                label="Delivery Fee (₹)"
+                label="Delivery charge (₹)"
                 value={draft.shipping?.deliveryFee}
                 onChange={(v) => merge("shipping", { deliveryFee: v })}
-                hint="Same fee on every order below the free-delivery threshold, whatever the weight or state."
+                hint="On every order that is not free."
               />
             )}
             <NumField
-              label="Free Delivery Above (₹)"
+              label="Free delivery from (₹)"
               value={draft.shipping?.freeShippingThreshold}
               onChange={(v) => merge("shipping", { freeShippingThreshold: v })}
-              hint="Orders at or above this subtotal ship free. 0 = no free delivery."
+              hint="Orders of this much or more are delivered free. 0 = never free."
             />
 
             <div className="pt-3 border-t border-divider">
-              <p className="text-sm font-semibold text-text-primary">Shiprocket</p>
-              <p className="text-[11.5px] text-text-tertiary mt-0.5">
-                Books couriers, assigns AWBs and keeps order status in sync with the courier.
+              <p className="text-sm font-semibold text-text-primary">Courier (Shiprocket)</p>
+              <p className="text-xs text-text-tertiary mt-0.5">
+                Books couriers for you and tells customers where their parcel is.
               </p>
             </div>
             <Toggle
-              label="Shiprocket integration"
-              description="Master switch. Off: nothing is booked or synced automatically (manual buttons still work)."
+              label="Use Shiprocket"
+              description="Off: nothing is booked by itself."
               on={draft.shipping?.shiprocketEnabled ?? true}
               onChange={(v) => merge("shipping", { shiprocketEnabled: v })}
             />
@@ -873,7 +862,7 @@ export default function SettingsPage() {
                   value={draft.shipping?.shiprocketEmail ?? ""}
                   onChange={(v) => merge("shipping", { shiprocketEmail: v })}
                   placeholder="you@business.com"
-                  hint="Use an API user: Shiprocket → Settings → API → Configure."
+                  hint="In Shiprocket: Settings → API → Configure."
                 />
                 <Field
                   label={saved.shipping?.shiprocketPasswordSet ? "Password (saved — type to replace)" : "Shiprocket password"}
@@ -881,7 +870,7 @@ export default function SettingsPage() {
                   value={draft.shipping?.shiprocketPassword ?? ""}
                   onChange={(v) => merge("shipping", { shiprocketPassword: v || undefined })}
                   placeholder={saved.shipping?.shiprocketPasswordSet ? "••••••••" : ""}
-                  hint="Stored encrypted. Never shown again."
+                  hint="Kept safe. Nobody can see it again."
                 />
               </div>
               <div className="flex flex-wrap gap-2">
@@ -910,7 +899,7 @@ export default function SettingsPage() {
                         toast.error((err as Error).message);
                       }
                     }}
-                    className="border border-divider text-error text-sm rounded-button h-10 px-4 hover:bg-error-surface"
+                    className="border border-divider text-error text-sm rounded-button h-11 px-4 hover:bg-error-surface"
                   >
                     Disconnect
                   </button>
@@ -919,7 +908,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <Label>Pickup location</Label>
+              <Label>Where does the courier collect?</Label>
               {shiprocketConnected && pickups.data?.ok && pickups.data.locations.length > 0 ? (
                 <select
                   value={draft.shipping?.pickupLocation ?? ""}
@@ -952,7 +941,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <Label>Book the shipment automatically</Label>
+              <Label>When should the courier be booked?</Label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {SHIPMENT_TRIGGERS.map((t) => {
                   const active = (draft.shipping?.autoCreateOn ?? "confirmed") === t.v;
@@ -973,7 +962,7 @@ export default function SettingsPage() {
                         />
                         <span className="text-sm font-semibold text-text-primary">{t.label}</span>
                       </div>
-                      <p className="text-[11.5px] text-text-tertiary leading-snug">{t.help}</p>
+                      <p className="text-xs text-text-tertiary leading-snug">{t.help}</p>
                     </button>
                   );
                 })}
@@ -981,31 +970,31 @@ export default function SettingsPage() {
             </div>
 
             <Toggle
-              label="Assign courier & AWB automatically"
-              description="Shiprocket picks its recommended courier and issues the tracking number right after booking."
+              label="Let Shiprocket choose the courier"
+              description="You get the tracking number right away."
               on={draft.shipping?.autoAssignAwb ?? true}
               onChange={(v) => merge("shipping", { autoAssignAwb: v })}
             />
             <Toggle
-              label="Schedule pickup automatically"
-              description="Ask the courier to collect as soon as the AWB is assigned. Leave off if you pack later in the day."
+              label="Ask the courier to come by itself"
+              description="Leave it off if you pack later in the day."
               on={draft.shipping?.autoSchedulePickup ?? false}
               onChange={(v) => merge("shipping", { autoSchedulePickup: v })}
             />
             <Toggle
-              label="Sync tracking every 30 minutes"
-              description="Moves orders to Shipped / Out for Delivery / Delivered from courier scans and notifies the customer."
+              label="Follow parcels by itself"
+              description="Every 30 minutes. Orders change to Sent and Delivered without you, and the customer is told."
               on={draft.shipping?.autoSyncTracking ?? true}
               onChange={(v) => merge("shipping", { autoSyncTracking: v })}
             />
             <Toggle
-              label="Cancel on Shiprocket when an order is cancelled"
+              label="Cancel the courier when an order is cancelled"
               on={draft.shipping?.cancelOnShiprocket ?? true}
               onChange={(v) => merge("shipping", { cancelOnShiprocket: v })}
             />
 
             <div>
-              <Label>Default parcel (sent with every shipment)</Label>
+              <Label>Usual parcel size</Label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <NumField
                   label="Weight (kg)"
@@ -1028,56 +1017,52 @@ export default function SettingsPage() {
                   onChange={(v) => merge("shipping", { parcelHeightCm: v })}
                 />
               </div>
-              <Hint>Couriers bill on the greater of actual and volumetric weight (L×B×H ÷ 5000).</Hint>
+              <Hint>Big light parcels cost more: couriers also look at the size.</Hint>
             </div>
 
-            <div className="rounded-card border border-divider bg-surface-variant px-3.5 py-2.5">
-              <p className="text-[11px] uppercase tracking-wide text-text-tertiary font-medium mb-1">
-                Instant tracking updates (optional)
-              </p>
+            <details className="rounded-card border border-divider bg-surface-variant px-3.5 py-2.5">
+              <summary className="text-sm text-text-secondary cursor-pointer min-h-7">For the developer: instant tracking updates</summary>
               <p className="text-[12px] text-text-secondary mb-1.5">
                 In Shiprocket → Settings → API → Webhooks, add this URL so status changes arrive instantly instead of
                 on the 30-minute sync:
               </p>
               <CopyUrl url={`${API_BASE_URL}/webhooks/shiprocket`} />
-              <p className="text-[11px] text-text-tertiary mt-1.5">
+              <p className="text-xs text-text-tertiary mt-1.5">
                 If SHIPROCKET_WEBHOOK_SECRET is set on the server, enter the same value as the webhook token.
               </p>
-            </div>
+            </details>
           </div>
         )}
 
         {tab === "notifications" && (
           <div className="space-y-4">
             <Toggle
-              label="Order confirmation email"
-              description="Email the customer an order summary when a COD order is placed or an online payment succeeds."
+              label="Email the customer about a new order"
+              description="A summary of what they ordered."
               on={draft.notifications?.orderConfirmationEmail ?? true}
               onChange={(v) => merge("notifications", { orderConfirmationEmail: v })}
             />
             <Toggle
-              label="Low stock alert email"
+              label="Email me when stock is low"
               description={`Email ${saved.general?.storeEmail || "the store email"} when a product reaches its low-stock threshold (once per product per day).`}
               on={draft.notifications?.lowStockAlertEmail ?? true}
               onChange={(v) => merge("notifications", { lowStockAlertEmail: v })}
             />
-            <p className="text-[11.5px] text-text-tertiary">
-              Order status push notifications (confirmed, shipped, delivered, returns) are always sent; customers
-              control them from the app&apos;s notification settings.
+            <p className="text-xs text-text-tertiary">
+              Messages on the phone about an order (confirmed, sent, delivered) are always on.
             </p>
             {integrations && (
               <div className="rounded-card border border-divider px-3.5 py-2.5">
-                <StatusRow label="Email delivery" ok={integrations.mail.configured} />
-                <StatusRow label="Push notifications (Firebase)" ok={integrations.push.configured} />
-                <p className="text-[11px] text-text-tertiary mt-1">{SERVER_ENV_NOTE}</p>
+                <StatusRow label="Sending emails" ok={integrations.mail.configured} />
+                <StatusRow label="Messages on the phone" ok={integrations.push.configured} />
               </div>
             )}
             <div className="pt-3 border-t border-divider">
-              <p className="text-[11.5px] text-text-tertiary mb-3">
-                Sign-in codes are delivered by email, so customers cannot log in at all if email is broken.
+              <p className="text-xs text-text-tertiary mb-3">
+                Customers get their sign-in code by email. If emails don&apos;t work, they can&apos;t sign in.
               </p>
               <TestButton
-                label="Test email connection"
+                label="Check that emails work"
                 pending={testSmtp.isPending}
                 onClick={() => handleTest(() => testSmtp.mutateAsync())}
               />
@@ -1088,32 +1073,32 @@ export default function SettingsPage() {
         {tab === "tax" && (
           <div className="space-y-4">
             <Toggle
-              label="GST enabled"
-              description="Off: invoices are issued as a plain INVOICE without GSTIN."
+              label="Charge GST"
+              description="Off: your bills don't show GST or your GST number."
               on={draft.tax?.gstEnabled ?? true}
               onChange={(v) => merge("tax", { gstEnabled: v })}
             />
             <Field
-              label="GSTIN"
+              label="GST number (GSTIN)"
               value={draft.tax?.gstNumber ?? ""}
               onChange={(v) => merge("tax", { gstNumber: v.toUpperCase().replace(/\s/g, "") })}
               maxLength={15}
               placeholder="24ABCDE1234F1Z5"
               disabled={draft.tax?.gstEnabled === false}
-              hint="15 characters. Invoices say TAX INVOICE only when GST is on and a GSTIN is set."
+              hint="15 letters and numbers, from your GST certificate."
             />
             {draft.tax?.gstEnabled !== false && !draft.tax?.gstNumber && (
-              <Warning>No GSTIN set — invoices will be issued as a plain INVOICE until you add one.</Warning>
+              <Warning>Without a GST number your bills are not GST bills.</Warning>
             )}
             <Field
               label="Home state"
               value={draft.tax?.homeState ?? ""}
               onChange={(v) => merge("tax", { homeState: v })}
               placeholder="Gujarat"
-              hint="The state your GSTIN is registered in. Orders delivered here show CGST + SGST; every other state shows IGST at the same total rate. Also picks the in-state delivery rate."
+              hint="Where your shop is registered. Bills and delivery charges depend on it."
             />
             <div>
-              <Label>Default GST Rate</Label>
+              <Label>Usual GST rate</Label>
               <select
                 value={String(draft.tax?.defaultGstRate ?? 18)}
                 onChange={(e) => merge("tax", { defaultGstRate: Number(e.target.value) })}
@@ -1125,7 +1110,7 @@ export default function SettingsPage() {
                   </option>
                 ))}
               </select>
-              <Hint>Applied on invoices to products that don&apos;t carry their own GST rate.</Hint>
+              <Hint>For products without their own GST rate.</Hint>
             </div>
           </div>
         )}
@@ -1133,35 +1118,39 @@ export default function SettingsPage() {
         {tab === "advanced" && (
           <div className="space-y-4">
             <Toggle
-              label="Maintenance Mode"
-              description="The app shows a maintenance screen on launch and the server refuses new orders."
+              label="Close the shop for now"
+              description="Nobody can order in the app until you turn this off."
               on={draft.general?.maintenanceMode ?? false}
               onChange={(v) => merge("general", { maintenanceMode: v })}
             />
             <Field
-              label="Maintenance message"
+              label="What should customers read?"
               value={draft.general?.maintenanceMessage ?? ""}
               onChange={(v) => merge("general", { maintenanceMessage: v })}
               maxLength={300}
-              hint="Shown to customers while maintenance mode is on."
+              hint="For example: We are closed for Eid. Back on Monday."
             />
             {draft.general?.maintenanceMode && (
-              <Warning>Customers cannot open the app or place orders while this is on.</Warning>
+              <Warning>The shop is closed. Customers can&apos;t order while this is on.</Warning>
             )}
-            <div className="pt-1 border-t border-divider" />
+            <details className="rounded-card border border-divider px-3.5 py-2.5">
+            <summary className="text-sm text-text-secondary cursor-pointer min-h-7">For the developer</summary>
+            <div className="space-y-4 pt-3">
             <Toggle
-              label="Audit log enabled"
-              description="Records every admin action. Changes to settings are always recorded."
+              label="Keep a list of who changed what"
+              description="Changes to these settings are always kept."
               on={draft.advanced?.auditLogEnabled ?? true}
               onChange={(v) => merge("advanced", { auditLogEnabled: v })}
             />
             <NumField
-              label="API rate limit (requests per minute, per IP address)"
+              label="Requests allowed per minute (per internet address)"
               value={draft.advanced?.apiRateLimit}
               onChange={(v) => merge("advanced", { apiRateLimit: Math.round(v) })}
               min={30}
-              hint="Minimum 30. Requests above this get a 'too many requests' error for the rest of the minute."
+              hint="Protects the app from misuse. At least 30."
             />
+            </div>
+            </details>
           </div>
         )}
 
@@ -1169,14 +1158,14 @@ export default function SettingsPage() {
 
         {canWrite && (
         <div className="flex items-center justify-end gap-2 pt-4 mt-4 border-t border-divider">
-          {dirty && <span className="text-xs text-text-tertiary mr-auto">Unsaved changes</span>}
+          {dirty && <span className="text-xs text-text-tertiary mr-auto">Not saved yet</span>}
           {dirty && (
             <button
               type="button"
               onClick={handleDiscard}
               className="border border-divider text-text-secondary text-sm rounded-button h-11 px-4 hover:bg-surface-variant"
             >
-              Discard
+              Undo
             </button>
           )}
           <button
@@ -1186,7 +1175,7 @@ export default function SettingsPage() {
             className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 flex items-center gap-2 disabled:opacity-60"
           >
             {update.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            {update.isPending ? "Saving…" : `Save ${TABS.find((t) => t.v === tab)?.label}`}
+            {update.isPending ? "Saving…" : "Save"}
           </button>
         </div>
         )}

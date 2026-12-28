@@ -125,7 +125,7 @@ function StatusControl({ req }: { req: BulkRequestAdmin }) {
             <button
               onClick={apply}
               disabled={update.isPending}
-              className="bg-error hover:bg-red-700 text-white font-semibold text-sm rounded-button h-10 px-4 transition-colors disabled:opacity-50"
+              className="bg-error hover:bg-red-700 text-white font-semibold text-sm rounded-button h-11 px-4 transition-colors disabled:opacity-50"
             >
               {update.isPending ? "Cancelling…" : "Cancel request"}
             </button>
@@ -255,7 +255,7 @@ export default function BulkRequestDetailPage() {
               <h1 className="text-text-primary font-semibold text-xl">{req.requestNumber}</h1>
               <BulkStatusChip status={req.status} size="md" />
               <SourceBadge source={req.source} />
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-pill bg-primary text-white" title="Bulk request: priced and invoiced by the admin, paid outside the app">
+              <span className="text-xs font-bold px-2 py-0.5 rounded-pill bg-primary text-white" title="Bulk request: priced and invoiced by the admin, paid outside the app">
                 BULK REQUEST
               </span>
             </div>
@@ -280,7 +280,7 @@ export default function BulkRequestDetailPage() {
             <h3 className={cardTitleCls}>
               <Calculator className="w-4 h-4 text-text-secondary" /> Quote
               {dirty && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-pill bg-warning-surface text-accent-dark">Unsaved changes</span>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-pill bg-warning-surface text-accent-dark">Unsaved changes</span>
               )}
             </h3>
             <p className="text-xs text-text-tertiary mt-0.5">
@@ -317,7 +317,8 @@ export default function BulkRequestDetailPage() {
               <>
                 {dirty ? (
                   <p className="text-accent-dark flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5" /> These saved totals don&apos;t include your unsaved edits yet.
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    {" These saved totals don't include your unsaved edits yet."}
                   </p>
                 ) : (
                   <p>Saved totals, calculated by the server.</p>
@@ -330,7 +331,7 @@ export default function BulkRequestDetailPage() {
           </div>
           {req.quote && (
             <div className="bg-primary-surface/60 rounded-card p-4">
-              <p className="text-[11px] uppercase tracking-wide font-semibold text-primary mb-2">Saved quote</p>
+              <p className="text-xs uppercase tracking-wide font-semibold text-primary mb-2">Saved quote</p>
               <ServerTotals quote={req.quote} />
             </div>
           )}

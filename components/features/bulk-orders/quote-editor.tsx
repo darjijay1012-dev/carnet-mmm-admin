@@ -307,7 +307,7 @@ function ProductSearch({
                 <ItemThumb imageUrl={p.imageUrl ?? p.images?.[0]} />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-text-primary truncate">{p.name}</p>
-                  <p className="text-[11px] text-text-tertiary truncate">
+                  <p className="text-xs text-text-tertiary truncate">
                     {[p.sku, p.hsnCode ? `HSN ${p.hsnCode}` : null, p.gstRate != null ? `GST ${p.gstRate}%` : "GST default", `stock ${p.stock}`]
                       .filter(Boolean)
                       .join(" · ")}
@@ -328,7 +328,7 @@ function ProductSearch({
 const GST_RATES = [0, 5, 12, 18, 28];
 
 const cellInput =
-  "w-full bg-surface border border-divider rounded-input h-9 px-2 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary disabled:bg-surface-variant";
+  "w-full bg-surface border border-divider rounded-input h-11 px-2 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary disabled:bg-surface-variant";
 
 export function QuoteEditor({
   value,
@@ -407,7 +407,7 @@ export function QuoteEditor({
           <div className="flex-1 min-w-[260px]">
             <ProductSearch onPick={(p) => setLines([...value.lines, blankLine(productToLine(p))])} placeholder="Add a product: search catalog by name or SKU…" />
           </div>
-          <button type="button" onClick={() => setLines([...value.lines, blankLine()])} className="inline-flex items-center gap-1.5 border border-divider text-text-primary font-medium text-sm rounded-button h-10 px-3 hover:bg-surface-variant">
+          <button type="button" onClick={() => setLines([...value.lines, blankLine()])} className="inline-flex items-center gap-1.5 border border-divider text-text-primary font-medium text-sm rounded-button h-11 px-3 hover:bg-surface-variant">
             <Plus className="w-4 h-4" /> Custom line
           </button>
           {requestedItems && (
@@ -416,7 +416,7 @@ export function QuoteEditor({
               onClick={() => void copyRequested()}
               disabled={!requestedItems.length || copying}
               title={requestedItems.length ? "Pre-fill lines from what the customer asked for" : "The customer didn't list any items"}
-              className="inline-flex items-center gap-1.5 border border-primary text-primary font-medium text-sm rounded-button h-10 px-3 hover:bg-primary-surface disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 border border-primary text-primary font-medium text-sm rounded-button h-11 px-3 hover:bg-primary-surface disabled:opacity-40"
             >
               {copying ? <Loader2 className="w-4 h-4 animate-spin" /> : <ClipboardCopy className="w-4 h-4" />} Copy requested items
             </button>
@@ -491,7 +491,7 @@ export function QuoteEditor({
                               </button>
                             )}
                           </div>
-                          <div className="mt-1 flex items-center gap-2 text-[11px]">
+                          <div className="mt-1 flex items-center gap-2 text-xs">
                             {l.productId ? (
                               <span className="inline-flex items-center gap-1 text-primary">
                                 <Link2 className="w-3 h-3" /> Catalog product
@@ -561,7 +561,7 @@ export function QuoteEditor({
                           <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      {err(l.key, "qty") && <p className="text-error text-[11px] mt-1">{err(l.key, "qty")}</p>}
+                      {err(l.key, "qty") && <p className="text-error text-xs mt-1">{err(l.key, "qty")}</p>}
                     </td>
                     <td className="px-3 py-2">
                       <input
@@ -576,7 +576,7 @@ export function QuoteEditor({
                         }`}
                       />
                       {Number(l.unitPrice || 0) === 0 && !err(l.key, "unitPrice") && (
-                        <p className="text-accent-dark text-[11px] mt-1">Price not set</p>
+                        <p className="text-accent-dark text-xs mt-1">Price not set</p>
                       )}
                     </td>
                     <td className="px-3 py-2.5 text-right font-semibold text-text-primary whitespace-nowrap pt-4">{inr2(lineTotal(l))}</td>
@@ -602,7 +602,7 @@ export function QuoteEditor({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className={labelCls} htmlFor="q-discount">Discount (₹)</label>
             <input
@@ -614,7 +614,7 @@ export function QuoteEditor({
               placeholder="0"
               className={`${inputCls} ${showErrors && v.discount ? "border-error" : ""}`}
             />
-            {showErrors && v.discount && <p className="text-error text-[11px] mt-1">{v.discount}</p>}
+            {showErrors && v.discount && <p className="text-error text-xs mt-1">{v.discount}</p>}
           </div>
           <div>
             <label className={labelCls} htmlFor="q-delivery">Delivery (₹)</label>
@@ -627,7 +627,7 @@ export function QuoteEditor({
               placeholder="0"
               className={`${inputCls} ${showErrors && v.delivery ? "border-error" : ""}`}
             />
-            {showErrors && v.delivery && <p className="text-error text-[11px] mt-1">{v.delivery}</p>}
+            {showErrors && v.delivery && <p className="text-error text-xs mt-1">{v.delivery}</p>}
           </div>
           <div>
             <label className={labelCls} htmlFor="q-valid">Valid until</label>
@@ -640,7 +640,7 @@ export function QuoteEditor({
               className={inputCls}
             />
           </div>
-          <div className="col-span-2">
+          <div className="sm:col-span-2">
             <label className={labelCls} htmlFor="q-notes">Notes on the quote / invoice</label>
             <textarea
               id="q-notes"
@@ -656,7 +656,7 @@ export function QuoteEditor({
         </div>
 
         <div className="bg-surface-variant/60 rounded-card p-4 text-sm space-y-1.5 self-start">
-          <p className="text-[11px] uppercase tracking-wide font-semibold text-text-tertiary mb-2">Live estimate</p>
+          <p className="text-xs uppercase tracking-wide font-semibold text-text-tertiary mb-2">Live estimate</p>
           <Row label={`Subtotal (${value.lines.length} line${value.lines.length === 1 ? "" : "s"})`} value={inr2(totals.subtotal)} />
           {totals.discount > 0 && <Row label="Discount" value={`− ${inr2(totals.discount)}`} tone="success" />}
           {totals.delivery > 0 && <Row label="Delivery" value={inr2(totals.delivery)} />}
@@ -664,7 +664,7 @@ export function QuoteEditor({
           <div className="border-t border-divider pt-2 mt-2">
             <Row label="Total" value={inr2(totals.total)} strong />
           </div>
-          <p className="text-[11px] text-text-tertiary pt-1 leading-snug">
+          <p className="text-xs text-text-tertiary pt-1 leading-snug">
             Prices include GST. The server works out the final tax split (CGST/SGST or IGST) and totals when you save
             {totals.defaultRateLines > 0 ? `; ${totals.defaultRateLines} line(s) on the store default rate are not in this estimate` : ""}.
           </p>
