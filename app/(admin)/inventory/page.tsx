@@ -22,23 +22,26 @@ const STATUS_TABS: { label: string; value: "All" | "In Stock" | "Low Stock" | "O
   { label: "Out of Stock", value: "Out of Stock" },
 ];
 
-function StockEditor({ row }: { row: InventoryRow }) {
-  const [val, setVal] = useState(String(row.stock));
+/** Stock of a product, or of one of its colours when `color` is given. */
+function StockEditor({ row, color }: { row: InventoryRow; color?: NonNullable<InventoryRow["colors"]>[number] }) {
+  const stock = color ? color.stock : row.stock;
+  const label = color ? `${row.name} (${color.name})` : row.name;
+  const [val, setVal] = useState(String(stock));
   const update = useUpdateInventoryStock();
 
   useEffect(() => {
-    setVal(String(row.stock));
-  }, [row.stock]);
+    setVal(String(stock));
+  }, [stock]);
 
   const commit = async () => {
     const n = Number(val);
-    if (Number.isNaN(n) || n === row.stock) return;
+    if (Number.isNaN(n) || n === stock) return;
     try {
-      await update.mutateAsync({ productId: row.productId, stock: n });
-      toast.success(`${row.name} → ${n} units`);
+      await update.mutateAsync({ productId: row.productId, variantId: color?.id, stock: n });
+      toast.success(`${label} → ${n} units`);
     } catch (err) {
       toast.error((err as Error).message || "Failed to update stock");
-      setVal(String(row.stock));
+      setVal(String(stock));
     }
   };
 
@@ -50,8 +53,9 @@ function StockEditor({ row }: { row: InventoryRow }) {
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-        if (e.key === "Escape") setVal(String(row.stock));
+        if (e.key === "Escape") setVal(String(stock));
       }}
+      aria-label={`Stock of ${label}`}
       disabled={update.isPending}
       className="bg-surface-variant border border-divider rounded-input h-8 px-2 text-sm text-text-primary w-20 focus:outline-none focus:border-primary disabled:opacity-50"
     />
@@ -198,7 +202,25 @@ export default function InventoryPage() {
                   <td className="px-4 text-sm text-text-primary">{row.name}</td>
                   <td className="px-4 text-xs font-mono text-text-tertiary">{row.sku ?? "—"}</td>
                   <td className="px-4 text-sm text-text-secondary">{row.category ?? "—"}</td>
-                  <td className="px-4"><StockEditor row={row} /></td>
+                  <td className="px-4">
+                    {row.colors?.length ? (
+                      <div className="flex flex-col gap-1.5 py-2">
+                        {row.colors.map((c) => (
+                          <div key={c.id} className="flex items-center gap-2">
+                            <StockEditor row={row} color={c} />
+                            <span
+                              className="w-3 h-3 rounded-full border border-black/10 flex-shrink-0"
+                              style={{ backgroundColor: c.colorHex ?? "#8A8F9C" }}
+                            />
+                            <span className="text-xs text-text-secondary">{c.name}</span>
+                          </div>
+                        ))}
+                        <span className="text-xs text-text-tertiary">{row.stock} in all</span>
+                      </div>
+                    ) : (
+                      <StockEditor row={row} />
+                    )}
+                  </td>
                   <td className="px-4 text-sm text-text-secondary">{row.lowStockThreshold}</td>
                   <td className="px-4">
                     <span

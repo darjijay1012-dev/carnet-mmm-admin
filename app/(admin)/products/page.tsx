@@ -183,6 +183,21 @@ export default function ProductsPage() {
         <div>
           <p className="text-text-primary text-sm font-medium">{row.original.name}</p>
           <p className="text-text-tertiary text-xs">{row.original.brand}</p>
+          {row.original.hasColors && (
+            <p className="flex items-center gap-1 mt-1 text-text-tertiary text-xs">
+              {row.original.variants.slice(0, 6).map((v) => (
+                <span
+                  key={v.id ?? v.value}
+                  title={`${v.value}: ${v.stock} in stock`}
+                  className="w-3 h-3 rounded-full border border-black/10"
+                  style={{ backgroundColor: v.colorHex ?? "#8A8F9C" }}
+                />
+              ))}
+              <span className="ml-0.5">
+                {row.original.variants.length} {row.original.variants.length === 1 ? "colour" : "colours"}
+              </span>
+            </p>
+          )}
         </div>
       ),
     },

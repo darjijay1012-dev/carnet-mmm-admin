@@ -17,6 +17,8 @@ interface ProductImageUploadProps {
   images: string[];
   onChange: (urls: string[]) => void;
   productId: string;
+  /** Smaller, for several on one page (one per colour). */
+  compact?: boolean;
 }
 
 /**
@@ -30,6 +32,7 @@ export default function ProductImageUpload({
   images,
   onChange,
   productId,
+  compact = false,
 }: ProductImageUploadProps) {
   const [pending, setPending] = useState<PendingUpload[]>([]);
   const [dragOver, setDragOver] = useState(false);
@@ -136,21 +139,23 @@ export default function ProductImageUpload({
           setDragOver(false);
           if (e.dataTransfer.files?.length) void handleFiles(e.dataTransfer.files);
         }}
-        className={`border-2 border-dashed rounded-card p-8 flex flex-col items-center justify-center cursor-pointer transition-colors ${
+        className={`border-2 border-dashed rounded-card flex items-center justify-center cursor-pointer transition-colors ${
+          compact ? "gap-3 px-4 py-3" : "flex-col p-8"
+        } ${
           dragOver ? "border-accent bg-accent/5" : "border-divider hover:border-primary"
         } ${totalCount >= MAX_IMAGES ? "opacity-50 pointer-events-none" : ""}`}
       >
-        <ImagePlus className="w-8 h-8 text-text-tertiary mb-2" />
-        <p className="text-text-secondary text-sm font-medium">
+        <ImagePlus className={`text-text-tertiary ${compact ? "w-5 h-5" : "w-8 h-8 mb-2"}`} />
+        <p className={`text-text-secondary font-medium ${compact ? "text-xs" : "text-sm"}`}>
           Drop images here or click to upload
         </p>
-        <p className="text-text-tertiary text-xs mt-1">
+        <p className={`text-text-tertiary text-xs ${compact ? "" : "mt-1"}`}>
           PNG, JPG, WEBP up to 5MB · {totalCount}/{MAX_IMAGES}
         </p>
       </div>
 
       {(images.length > 0 || pending.length > 0) && (
-        <div className="mt-3 grid grid-cols-3 gap-2">
+        <div className={`mt-3 grid gap-2 ${compact ? "grid-cols-4 lg:grid-cols-6" : "grid-cols-3"}`}>
           {images.map((url, i) => (
             <div
               key={url}

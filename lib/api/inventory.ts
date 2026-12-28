@@ -18,6 +18,8 @@ export interface InventoryRow {
   lastRestocked?: string | null;
   status: "In Stock" | "Low Stock" | "Out of Stock";
   imageUrl?: string | null;
+  /** Set for a product that comes in colours: stock is kept for each. */
+  colors?: { id: string; name: string; colorHex: string | null; sku: string | null; stock: number }[];
 }
 
 export interface InventoryListArgs {
@@ -42,9 +44,10 @@ export function useInventory(args: InventoryListArgs) {
 export function useUpdateInventoryStock() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { productId: string; stock: number; reason?: string }) =>
+    mutationFn: (input: { productId: string; variantId?: string; stock: number; reason?: string }) =>
       patch<InventoryRow>(`/admin/inventory/${input.productId}/stock`, {
         stock: input.stock,
+        variantId: input.variantId,
         reason: input.reason,
       }),
     onSuccess: () =>

@@ -13,8 +13,22 @@ import {
   useCreateProduct,
   useUpdateProduct,
 } from "@/lib/api/products";
+import ColorsEditor, {
+  blankColor,
+  colorFromVariant,
+  colorToVariant,
+  colorsProblem,
+  totalStock,
+  type ColorDraft,
+} from "@/components/features/products/colors-editor";
 import ProductImageUpload from "@/components/shared/product-image-upload";
 import { Switch } from "@/components/shared/switch";
+
+/** Web address for a product saved with the slug left blank. Names repeat, so it ends in a few letters of its own. */
+const slugFromName = (name: string) =>
+  [name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""), Date.now().toString(36).slice(-5)]
+    .filter(Boolean)
+    .join("-");
 
 function Toggle({
   checked,
@@ -64,6 +78,22 @@ export default function ProductFormPage() {
   const [isBestSeller, setIsBestSeller] = useState(false);
   const [isNewArrival, setIsNewArrival] = useState(false);
   const [images, setImages] = useState<string[]>([]);
+  // A product is one item, or comes in colours with photos and stock for each.
+  const [inColors, setInColors] = useState(false);
+  const [colors, setColors] = useState<ColorDraft[]>([]);
+
+  const chooseKind = (next: boolean) => {
+    if (next === inColors) return;
+    if (next && colors.length === 0 && (images.length > 0 || stock > 0)) {
+      // What has been entered so far is one of the colours; it only needs a name.
+      setColors([blankColor({ images, stock: stock ? String(stock) : "" })]);
+    }
+    if (!next && colors.length > 0) {
+      setStock(totalStock(colors));
+      setImages(colors.find((c) => c.images.length > 0)?.images ?? []);
+    }
+    setInColors(next);
+  };
 
   useEffect(() => {
     if (existing.data) {
@@ -87,6 +117,8 @@ export default function ProductFormPage() {
       setIsBestSeller(p.bestSeller);
       setIsNewArrival(p.newArrival);
       setImages(p.images ?? (p.imageUrl ? [p.imageUrl] : []));
+      setInColors(p.hasColors);
+      setColors(p.hasColors ? p.variants.map((v) => colorFromVariant(v, p.salePrice)) : []);
     }
   }, [existing.data]);
 
@@ -111,17 +143,22 @@ export default function ProductFormPage() {
       toast.error("HSN code must be 4, 6 or 8 digits");
       return;
     }
+    const problem = inColors ? colorsProblem(colors, publishStatus === "Active" && isActive) : null;
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
     const draft: ProductDraft = {
       name: name.trim(),
       brand: brand.trim(),
       sku: sku.trim() || undefined,
-      slug: slug.trim() || undefined,
+      slug: slug.trim() || (isNew ? slugFromName(name.trim()) : undefined),
       category,
       subcategory: subcategory || undefined,
       description: description.trim() || undefined,
       mrp,
       salePrice,
-      stock,
+      stock: inColors ? totalStock(colors) : stock,
       lowStockThreshold,
       weightKg: weight,
       gstRate: gstRate === "" ? null : Number(gstRate),
@@ -130,8 +167,15 @@ export default function ProductFormPage() {
       featured: isFeatured,
       bestSeller: isBestSeller,
       newArrival: isNewArrival,
-      images,
-      imageUrl: images[0],
+      // In colours, the server lists the product with the first colour's photos.
+      images: inColors ? [] : images,
+      imageUrl: inColors ? undefined : images[0],
+      variants: inColors
+        ? colors.map(colorToVariant)
+        : // Leave other kinds of variant, which this form does not show, alone.
+          isNew || existing.data?.hasColors
+          ? []
+          : undefined,
     };
     try {
       if (isNew) {
@@ -209,6 +253,32 @@ export default function ProductFormPage() {
           </div>
 
           <div className="bg-surface rounded-card shadow-card p-5">
+            <h3 className="text-text-primary font-semibold text-base mb-3">What are you adding?</h3>
+            <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="What are you adding?">
+              {[
+                { value: false, title: "Single product", note: "One item, one set of photos" },
+                { value: true, title: "Comes in colours", note: "Photos and stock for each colour" },
+              ].map((o) => (
+                <button
+                  key={o.title}
+                  type="button"
+                  role="radio"
+                  aria-checked={inColors === o.value}
+                  onClick={() => chooseKind(o.value)}
+                  className={`text-left rounded-card border-2 px-4 py-3 transition-colors ${
+                    inColors === o.value
+                      ? "border-primary bg-primary-surface"
+                      : "border-divider hover:border-text-tertiary"
+                  }`}
+                >
+                  <span className="block text-text-primary text-sm font-semibold">{o.title}</span>
+                  <span className="block text-text-secondary text-xs mt-0.5">{o.note}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-4">Pricing & Stock</h3>
             <div className="grid grid-cols-4 gap-4">
               <div>
@@ -221,7 +291,13 @@ export default function ProductFormPage() {
               </div>
               <div>
                 <label className={labelCls}>Stock Qty</label>
-                <input className={inputCls} type="number" placeholder="0" value={stock || ""} onChange={(e) => setStock(Number(e.target.value))} />
+                {inColors ? (
+                  <p className="h-11 flex items-center text-sm text-text-primary" title="Set the stock of each colour below">
+                    {totalStock(colors)} in all colours
+                  </p>
+                ) : (
+                  <input className={inputCls} type="number" placeholder="0" value={stock || ""} onChange={(e) => setStock(Number(e.target.value))} />
+                )}
               </div>
               <div>
                 <label className={labelCls}>Low Threshold</label>
@@ -237,6 +313,22 @@ export default function ProductFormPage() {
               </div>
             )}
           </div>
+
+          {inColors && (
+            <div className="bg-surface rounded-card shadow-card p-5">
+              <h3 className="text-text-primary font-semibold text-base mb-1">Colours</h3>
+              <p className="text-text-tertiary text-xs mb-4">
+                In the app, choosing a colour shows its photos, price and stock. The first colour is the one shown in
+                lists.
+              </p>
+              <ColorsEditor
+                colors={colors}
+                onChange={setColors}
+                productId={isNew ? "new" : id}
+                salePrice={salePrice}
+              />
+            </div>
+          )}
 
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-1">Shipping & Tax</h3>
@@ -290,14 +382,16 @@ export default function ProductFormPage() {
         </div>
 
         <div className="col-span-2 space-y-4">
-          <div className="bg-surface rounded-card shadow-card p-5">
-            <h3 className="text-text-primary font-semibold text-base mb-3">Product Images</h3>
-            <ProductImageUpload
-              images={images}
-              onChange={setImages}
-              productId={isNew ? "new" : id}
-            />
-          </div>
+          {!inColors && (
+            <div className="bg-surface rounded-card shadow-card p-5">
+              <h3 className="text-text-primary font-semibold text-base mb-3">Product Images</h3>
+              <ProductImageUpload
+                images={images}
+                onChange={setImages}
+                productId={isNew ? "new" : id}
+              />
+            </div>
+          )}
 
           <div className="bg-surface rounded-card shadow-card p-5">
             <h3 className="text-text-primary font-semibold text-base mb-4">Category</h3>

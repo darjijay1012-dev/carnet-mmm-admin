@@ -10,11 +10,20 @@ import { ApiEnvelope, ApiError, api, del, get, getPaged, patch, post } from "./c
 import { toApiStatus } from "./status-param";
 
 export interface AdminProductVariant {
+  /** Set by the server. Send it back when saving, or the colour becomes a new one. */
+  id?: string;
+  /** "color" = one of the colours the product comes in. */
   type: string;
+  /** The colour's name. */
   value: string;
-  priceOffset: number;
+  priceOffset?: number;
+  /** null when saving = the product's sale price. */
+  salePrice?: number | null;
   stock: number;
   sku?: string | null;
+  /** "#RRGGBB" */
+  colorHex?: string | null;
+  images?: string[];
 }
 
 export interface AdminProduct {
@@ -27,6 +36,7 @@ export interface AdminProduct {
   description?: string;
   mrp: number;
   salePrice: number;
+  /** For a product in colours: all of them together. */
   stock: number;
   lowStockThreshold: number;
   /** Per unit, kg. null = the store's default weight (Settings → Shipping). */
@@ -42,6 +52,7 @@ export interface AdminProduct {
   images: string[];
   tags: string[];
   slug: string;
+  hasColors: boolean;
   variants: AdminProductVariant[];
   lastRestocked?: string | null;
 }
