@@ -163,7 +163,9 @@ export default function ProductFormPage() {
       (s) => s.name === pendingNames.subcategory || s.id === pendingNames.subcategory,
     );
     setSubcategoryId(sub?.id ?? "");
-  }, [categories.data]);
+    // Either can arrive first: with the categories already loaded, waiting for
+    // them alone left the category blank.
+  }, [categories.data, existing.data]);
 
   // Warn before leaving with unsaved edits.
   useEffect(() => {
