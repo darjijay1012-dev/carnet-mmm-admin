@@ -16,42 +16,43 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { RevenueLineChart } from "@/components/charts/revenue-line-chart";
 import { CategoryDonutChart } from "@/components/charts/category-donut-chart";
 import {
-  AnalyticsRange,
-  useDailyRevenue,
-  useTopProducts,
-} from "@/lib/api/analytics";
-import { useDashboardCategoryOrders, useDashboardSummary } from "@/lib/api/dashboard";
-import { useAdminOrders } from "@/lib/api/orders";
+  DashboardPeriod,
+  useDashboardActivity,
+  useDashboardCategoryOrders,
+  useDashboardRevenue,
+  useDashboardSummary,
+  useDashboardTopProducts,
+} from "@/lib/api/dashboard";
 import { formatINR } from "@/lib/utils/currency";
+import { useCan } from "@/lib/hooks/use-can";
 
 const DONUT_COLORS = [
   "#1C2951", "#E8A020", "#2D4070", "#C47E10",
   "#7B2FBE", "#2D9B4E", "#9298A8", "#E63946",
 ];
 
-const PERIODS: { key: "7D" | "30D" | "90D"; range: AnalyticsRange }[] = [
-  { key: "7D", range: "7d" },
-  { key: "30D", range: "30d" },
-  { key: "90D", range: "90d" },
-];
+const PERIODS: DashboardPeriod[] = ["7D", "30D", "90D"];
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [period, setPeriod] = useState<"7D" | "30D" | "90D">("7D");
-  const range = PERIODS.find((p) => p.key === period)!.range;
+  const [period, setPeriod] = useState<DashboardPeriod>("7D");
+  const { can } = useCan();
+  const canSeeInventory = can("inventory:read");
+  const canSeeOrders = can("orders:read");
 
+  // Everything here comes from /admin/dashboard/*, which only needs
+  // dashboard:read — the analytics and orders APIs need their own permissions.
   const summary = useDashboardSummary();
-  const dailyRevenue = useDailyRevenue({ range });
+  const dailyRevenue = useDashboardRevenue(period);
   const categoryOrders = useDashboardCategoryOrders();
-  const topProducts = useTopProducts({ range, limit: 5 });
-  const recentOrders = useAdminOrders({ limit: 5, sort: "-date" });
+  const topProducts = useDashboardTopProducts(5);
+  const recentOrders = useDashboardActivity(5);
 
   const chartData =
     dailyRevenue.data?.map((d) => ({
       date: d.date,
       revenue: d.revenue,
       current: d.revenue,
-      previous: d.previousRevenue,
     })) ?? [];
 
   const donutData =
@@ -63,8 +64,12 @@ export default function DashboardPage() {
     })) ?? [];
   const donutTotal = donutData.reduce((s, d) => s + d.value, 0);
 
-  const revenueDelta = summary.data?.deltas?.revenue ?? 0;
-  const ordersDelta = summary.data?.deltas?.orders ?? 0;
+  const revenueDelta = summary.data?.deltas?.revenue;
+  const ordersDelta = summary.data?.deltas?.orders;
+  const trendText = (d: number | undefined) =>
+    d === undefined ? "Compared with yesterday" : `${d >= 0 ? "↑" : "↓"} ${Math.abs(d).toFixed(1)}% vs yesterday`;
+  const trendType = (d: number | undefined): "neutral" | "up" | "down" =>
+    d === undefined ? "neutral" : d >= 0 ? "up" : "down";
 
   return (
     <div>
@@ -72,15 +77,15 @@ export default function DashboardPage() {
         <KpiCard
           label="Orders Today"
           value={summary.isLoading ? "…" : String(summary.data?.todayOrders ?? 0)}
-          trend={`${ordersDelta >= 0 ? "↑" : "↓"} ${Math.abs(ordersDelta).toFixed(1)}% vs yesterday`}
-          trendType={ordersDelta >= 0 ? "up" : "down"}
+          trend={trendText(ordersDelta)}
+          trendType={trendType(ordersDelta)}
           icon={ShoppingBag}
         />
         <KpiCard
           label="Today's Revenue"
           value={summary.isLoading ? "…" : formatINR(summary.data?.todayRevenue ?? 0)}
-          trend={`${revenueDelta >= 0 ? "↑" : "↓"} ${Math.abs(revenueDelta).toFixed(1)}% vs yesterday`}
-          trendType={revenueDelta >= 0 ? "up" : "down"}
+          trend={trendText(revenueDelta)}
+          trendType={trendType(revenueDelta)}
           icon={IndianRupee}
         />
         <KpiCard
@@ -93,11 +98,15 @@ export default function DashboardPage() {
         <KpiCard
           label="Low Stock Alerts"
           value={summary.isLoading ? "…" : String(summary.data?.lowStockCount ?? 0)}
-          trend="View products →"
-          trendType="link"
+          trend={canSeeInventory ? "View products →" : "Restock soon"}
+          trendType={canSeeInventory ? "link" : "warning"}
           icon={AlertTriangle}
           iconColor="#E63946"
-          onClick={() => router.push(`/inventory?status=${encodeURIComponent("Low Stock")}`)}
+          onClick={
+            canSeeInventory
+              ? () => router.push(`/inventory?status=${encodeURIComponent("Low Stock")}`)
+              : undefined
+          }
         />
       </div>
 
@@ -109,15 +118,15 @@ export default function DashboardPage() {
               <div className="flex gap-1">
                 {PERIODS.map((p) => (
                   <button
-                    key={p.key}
-                    onClick={() => setPeriod(p.key)}
+                    key={p}
+                    onClick={() => setPeriod(p)}
                     className={`px-3 py-1 text-xs font-medium rounded-pill transition-colors ${
-                      period === p.key
+                      period === p
                         ? "bg-accent text-text-primary"
                         : "bg-surface-variant text-text-secondary hover:bg-accent/10"
                     }`}
                   >
-                    {p.key}
+                    {p}
                   </button>
                 ))}
               </div>
@@ -132,7 +141,7 @@ export default function DashboardPage() {
           ) : chartData.length === 0 ? (
             <EmptyState title="No revenue data yet" description="As orders come in this chart will fill out." />
           ) : (
-            <RevenueLineChart data={chartData} height={220} showComparison />
+            <RevenueLineChart data={chartData} height={220} />
           )}
         </div>
 
@@ -155,9 +164,11 @@ export default function DashboardPage() {
           <SectionHeader
             title="Recent Orders"
             action={
-              <Link href="/orders" className="text-accent text-sm font-medium hover:text-accent-dark transition-colors">
-                View All →
-              </Link>
+              canSeeOrders ? (
+                <Link href="/orders" className="text-accent text-sm font-medium hover:text-accent-dark transition-colors">
+                  View All →
+                </Link>
+              ) : undefined
             }
           />
           <div className="overflow-x-auto -mx-5 px-5">
@@ -174,21 +185,27 @@ export default function DashboardPage() {
               <tbody>
                 {recentOrders.isLoading ? (
                   <tr><td colSpan={5} className="px-3 py-8 text-center text-text-tertiary text-sm">Loading…</td></tr>
-                ) : (recentOrders.data?.data ?? []).length === 0 ? (
+                ) : recentOrders.isError ? (
+                  <tr><td colSpan={5} className="px-3 py-8 text-center text-error text-sm">{(recentOrders.error as Error)?.message || "Couldn't load orders"}</td></tr>
+                ) : (recentOrders.data ?? []).length === 0 ? (
                   <tr><td colSpan={5} className="px-3 py-8 text-center"><EmptyState title="No orders yet" /></td></tr>
                 ) : (
-                  (recentOrders.data?.data ?? []).map((order) => (
+                  (recentOrders.data ?? []).map((order) => (
                     <tr key={order.id} className="border-b border-divider h-[52px] hover:bg-surface-variant/30 transition-colors">
                       <td className="px-3 text-sm font-medium text-primary">{order.id}</td>
                       <td className="px-3 text-sm text-text-primary">{order.customer}</td>
                       <td className="px-3 text-sm font-semibold text-text-primary">{formatINR(order.total)}</td>
                       <td className="px-3"><StatusChip status={orderStatusLabel(order)} /></td>
                       <td className="px-3">
-                        <Link href={`/orders/${order.id}`}>
-                          <button className="text-text-tertiary hover:text-text-primary transition-colors p-1 rounded-lg hover:bg-surface-variant">
+                        {canSeeOrders && (
+                          <Link
+                            href={`/orders/${encodeURIComponent(order.id)}`}
+                            aria-label={`Open order ${order.id}`}
+                            className="inline-flex text-text-tertiary hover:text-text-primary transition-colors p-1 rounded-lg hover:bg-surface-variant"
+                          >
                             <Eye className="w-4 h-4" />
-                          </button>
-                        </Link>
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -211,7 +228,7 @@ export default function DashboardPage() {
                 const maxRevenue = items[0]?.revenue || 1;
                 const rankColors = ["#E8A020", "#9298A8", "#C47E10"];
                 return items.map((p, i) => (
-                  <div key={p.productId} className="flex items-center gap-3">
+                  <div key={p.productId ?? `${p.rank}-${p.name}`} className="flex items-center gap-3">
                     <span
                       className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
                       style={{

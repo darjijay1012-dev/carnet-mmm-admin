@@ -7,6 +7,7 @@ import {
 
 import { ApiEnvelope, api, get, getPaged, patch, post, postDownload } from "./client";
 import { toApiStatus } from "./status-param";
+import { localDayBound } from "@/lib/utils/date";
 
 export const ADMIN_ORDER_STATUSES = [
   "Placed",
@@ -154,17 +155,27 @@ export interface OrdersListArgs {
   sort?: string;
 }
 
+/** The filters as the API validates them (orders.validation.js). */
+function toApiOrderFilters(args: Omit<OrdersListArgs, "page" | "limit" | "sort">) {
+  const filters = {
+    // ADMIN_ORDER_STATUSES | "All" (Title Case)
+    status: toApiStatus(args.status),
+    search: args.search?.trim() || undefined,
+    dateFrom: localDayBound(args.dateFrom, false),
+    dateTo: localDayBound(args.dateTo, true),
+    paymentMethod: args.paymentMethod && args.paymentMethod !== "All" ? args.paymentMethod : undefined,
+    city: args.city?.trim() || undefined,
+    type: args.type && args.type !== "All" ? args.type : undefined,
+  };
+  return Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== undefined));
+}
+
 export function useAdminOrders(args: OrdersListArgs) {
   return useQuery({
     queryKey: ["admin", "orders", args],
     queryFn: () =>
       getPaged<AdminOrderListRow[]>("/admin/orders", {
-        // orders.validation.js: ADMIN_ORDER_STATUSES | "All" (Title Case)
-        params: {
-          ...args,
-          status: toApiStatus(args.status),
-          type: args.type && args.type !== "All" ? args.type : undefined,
-        },
+        params: { ...toApiOrderFilters(args), page: args.page, limit: args.limit, sort: args.sort },
       }),
     placeholderData: keepPreviousData,
   });
@@ -278,7 +289,7 @@ export function useBulkUpdateOrderStatus() {
 /** Export — POST not GET; streams CSV back. */
 export async function exportOrders(filters: Omit<OrdersListArgs, "page" | "limit" | "sort">) {
   const filename = `orders-${Date.now()}.csv`;
-  await postDownload("/admin/orders/export", filters, filename);
+  await postDownload("/admin/orders/export", toApiOrderFilters(filters), filename);
 }
 export type { ApiEnvelope };
 

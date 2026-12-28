@@ -16,10 +16,10 @@ import { formatDate } from "@/lib/utils/date";
 
 const STATUS_TABS: { v: DeliveryStatus | "all"; label: string }[] = [
   { v: "all", label: "All" },
+  { v: "Packed", label: "Packed" },
   { v: "Dispatched", label: "Dispatched" },
   { v: "Out for Delivery", label: "Out for Delivery" },
   { v: "Delivered", label: "Delivered" },
-  { v: "Failed", label: "Failed" },
 ];
 
 function KpiCard({
@@ -85,10 +85,10 @@ export default function DeliveryPage() {
       ),
     },
     {
-      accessorKey: "city",
-      header: "City",
+      accessorKey: "address",
+      header: "Address",
       cell: ({ row }) => (
-        <span className="text-text-secondary text-sm">{row.original.city}</span>
+        <span className="text-text-secondary text-sm">{row.original.address || "—"}</span>
       ),
     },
     {
@@ -142,13 +142,13 @@ export default function DeliveryPage() {
           color="#1C2951"
         />
         <KpiCard
-          label="Out for Delivery"
+          label="Out for Delivery (this page)"
           value={String(counts.out)}
           icon={Truck}
           color="#E8650A"
         />
         <KpiCard
-          label="Delivered"
+          label="Delivered (this page)"
           value={String(counts.delivered)}
           icon={Check}
           color="#2D9B4E"

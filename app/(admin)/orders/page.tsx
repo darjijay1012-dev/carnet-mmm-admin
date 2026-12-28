@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ColumnDef } from "@tanstack/react-table";
 import { Eye, Download, Loader2 } from "lucide-react";
+import { useCan } from "@/lib/hooks/use-can";
 import toast from "react-hot-toast";
 
 import { SearchInput } from "@/components/shared/search-input";
@@ -49,6 +50,9 @@ export default function OrdersPage() {
   const [bulkStatus, setBulkStatus] = useState<AdminOrderStatus>("Confirmed");
   const [bulkNote, setBulkNote] = useState("");
   const [exporting, setExporting] = useState(false);
+  const { can } = useCan();
+  const canWrite = can("orders:write");
+  const canExport = can("orders:export");
 
   const filters = {
     status: activeTab,
@@ -128,7 +132,7 @@ export default function OrdersPage() {
     }
   };
 
-  const columns: ColumnDef<AdminOrderListRow>[] = [
+  const selectColumn: ColumnDef<AdminOrderListRow>[] = [
     {
       id: "select",
       header: () => (
@@ -151,6 +155,11 @@ export default function OrdersPage() {
       enableSorting: false,
       size: 40,
     },
+  ];
+
+  const columns: ColumnDef<AdminOrderListRow>[] = [
+    // Bulk selection only for roles that can change orders.
+    ...(canWrite ? selectColumn : []),
     {
       accessorKey: "id",
       header: "Order ID",
@@ -238,7 +247,7 @@ export default function OrdersPage() {
   return (
     <div>
       {/* Bulk actions bar */}
-      {selectedIds.size > 0 && (
+      {canWrite && selectedIds.size > 0 && (
         <div className="bg-primary text-white rounded-card px-4 py-3 mb-3 flex items-center gap-3">
           <span className="text-sm font-medium">{selectedIds.size} selected</span>
           <button
@@ -324,14 +333,16 @@ export default function OrdersPage() {
             }}
             width="w-52"
           />
-          <button
-            onClick={handleExport}
-            disabled={exporting}
-            className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 flex-shrink-0 disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {exporting ? "Exporting…" : "Export CSV"}
-          </button>
+          {canExport && (
+            <button
+              onClick={handleExport}
+              disabled={exporting}
+              className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 flex-shrink-0 disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {exporting ? "Exporting…" : "Export CSV"}
+            </button>
+          )}
         </div>
       </div>
 

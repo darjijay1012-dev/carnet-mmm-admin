@@ -4,18 +4,23 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 
 import { ModalWrapper } from "@/components/shared/modal-wrapper";
+import { Switch } from "@/components/shared/switch";
+import { ApiError } from "@/lib/api/client";
 import {
   AdminCategory,
   useAdminCategories,
   useCreateCategory,
   useCreateSubcategory,
-  useUpdateCategory,
+  useUpdateCategoryById,
+  useUpdateSubcategory,
 } from "@/lib/api/categories";
-import { Switch } from "@/components/shared/switch";
+import { slugify } from "@/lib/utils/slug";
 
 export interface CategoryModalDraft {
+  /** Set when editing an existing category / subcategory. */
   id?: string;
   name: string;
+  slug?: string;
   type: "parent" | "subcategory";
   parentId?: string;
   active?: boolean;
@@ -26,96 +31,119 @@ interface CategoryModalProps {
   onClose: () => void;
   draft?: CategoryModalDraft | null;
   defaultParentId?: string | null;
+  /** Called with the saved record's parent id, so the page can select it. */
+  onSaved?: (parentId: string) => void;
 }
 
-export function CategoryModal({ open, onClose, draft, defaultParentId }: CategoryModalProps) {
-  const categories = useAdminCategories();
-  const create = useCreateCategory();
-  const updateExisting = useUpdateCategory(draft?.id ?? "");
-  const createSub = useCreateSubcategory(draft?.parentId ?? defaultParentId ?? "");
+type FieldErrors = Partial<Record<"name" | "slug" | "parentId", string>>;
 
-  const [name, setName] = useState(draft?.name ?? "");
-  const [type, setType] = useState<"parent" | "subcategory">(draft?.type ?? "parent");
-  const [parentId, setParentId] = useState(draft?.parentId ?? defaultParentId ?? "");
-  const [active, setActive] = useState(draft?.active ?? true);
+const inputCls = (invalid?: boolean) =>
+  `bg-surface-variant border rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none w-full font-normal ${
+    invalid ? "border-error focus:border-error" : "border-divider focus:border-primary"
+  }`;
+
+export function CategoryModal({ open, onClose, draft, defaultParentId, onSaved }: CategoryModalProps) {
+  const categories = useAdminCategories();
+  const createCategory = useCreateCategory();
+  const updateCategory = useUpdateCategoryById();
+  const createSub = useCreateSubcategory();
+  const updateSub = useUpdateSubcategory();
+
+  const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [type, setType] = useState<"parent" | "subcategory">("parent");
+  const [parentId, setParentId] = useState("");
+  const [active, setActive] = useState(true);
+  const [errors, setErrors] = useState<FieldErrors>({});
 
   useEffect(() => {
-    if (open) {
-      setName(draft?.name ?? "");
-      setType(draft?.type ?? (defaultParentId ? "subcategory" : "parent"));
-      setParentId(draft?.parentId ?? defaultParentId ?? "");
-      setActive(draft?.active ?? true);
-    }
+    if (!open) return;
+    setName(draft?.name ?? "");
+    setSlug(draft?.slug ?? "");
+    setType(draft?.type ?? (defaultParentId ? "subcategory" : "parent"));
+    setParentId(draft?.parentId ?? defaultParentId ?? "");
+    setActive(draft?.active ?? true);
+    setErrors({});
   }, [open, draft, defaultParentId]);
 
   const isEdit = !!draft?.id;
+  const isSub = type === "subcategory";
+  const submitting =
+    createCategory.isPending || updateCategory.isPending || createSub.isPending || updateSub.isPending;
+  const slugPreview = slug.trim() ? slugify(slug) : slugify(name);
+  const noun = isSub ? "Subcategory" : "Category";
 
   async function handleSave() {
-    if (!name.trim()) {
-      toast.error("Name is required");
-      return;
-    }
+    if (submitting) return;
+    const next: FieldErrors = {};
+    if (!name.trim()) next.name = `${noun} name is required`;
+    if (isSub && !parentId) next.parentId = "Pick the parent category";
+    if (slug.trim() && !slugify(slug)) next.slug = "Slug must contain letters or numbers";
+    setErrors(next);
+    if (Object.keys(next).length) return;
+
+    const body = { name: name.trim(), ...(slug.trim() ? { slug: slugify(slug) } : {}) };
     try {
-      if (type === "subcategory") {
-        if (!parentId) {
-          toast.error("Pick a parent category");
-          return;
-        }
-        await createSub.mutateAsync({ name: name.trim() });
-        toast.success("Subcategory added");
+      if (isSub && isEdit) {
+        await updateSub.mutateAsync({ parentId, id: draft!.id!, ...body });
+        toast.success("Subcategory updated");
+      } else if (isSub) {
+        await createSub.mutateAsync({ parentId, ...body });
+        toast.success(`Added "${body.name}"`);
       } else if (isEdit) {
-        await updateExisting.mutateAsync({ name: name.trim(), active });
+        await updateCategory.mutateAsync({ id: draft!.id!, ...body, active });
         toast.success("Category updated");
       } else {
-        await create.mutateAsync({ name: name.trim(), active });
-        toast.success("Category created");
+        const created = await createCategory.mutateAsync({ ...body, active });
+        toast.success(`Created "${created.name}"`);
+        onSaved?.(created.id);
+        onClose();
+        return;
       }
+      onSaved?.(parentId || draft?.id || "");
       onClose();
     } catch (err) {
-      toast.error((err as Error).message || "Failed to save");
+      const e = err as ApiError;
+      if (e.field === "name" || e.field === "slug") setErrors({ [e.field]: e.message });
+      toast.error(e.message || "Couldn't save");
     }
   }
-
-  const submitting = create.isPending || updateExisting.isPending || createSub.isPending;
 
   return (
     <ModalWrapper
       open={open}
       onClose={onClose}
-      title={isEdit ? "Edit Category" : "Add Category"}
+      title={`${isEdit ? "Edit" : "Add"} ${noun}`}
       width="max-w-md"
       footer={
         <>
           <button
+            type="button"
             onClick={onClose}
             className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant transition-colors"
           >
             Cancel
           </button>
           <button
-            onClick={handleSave}
+            type="submit"
+            form="category-form"
             disabled={submitting}
             className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 transition-colors disabled:opacity-60"
           >
-            {submitting ? "Saving…" : "Save Category"}
+            {submitting ? "Saving…" : `Save ${noun}`}
           </button>
         </>
       }
     >
-      <div className="space-y-5">
-        <div>
-          <label className="block text-text-secondary text-sm font-medium mb-2">
-            Category Name <span className="text-error">*</span>
-          </label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. School Stationery"
-            className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal"
-          />
-        </div>
-
+      <form
+        id="category-form"
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleSave();
+        }}
+        noValidate
+      >
         {!isEdit && (
           <div>
             <label className="block text-text-secondary text-sm font-medium mb-3">Type</label>
@@ -131,7 +159,10 @@ export function CategoryModal({ open, onClose, draft, defaultParentId }: Categor
                     type="radio"
                     className="hidden"
                     checked={type === t}
-                    onChange={() => setType(t)}
+                    onChange={() => {
+                      setType(t);
+                      setErrors({});
+                    }}
                   />
                   <div
                     className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
@@ -140,34 +171,88 @@ export function CategoryModal({ open, onClose, draft, defaultParentId }: Categor
                   >
                     {type === t && <div className="w-2 h-2 rounded-full bg-accent" />}
                   </div>
-                  <span className="text-sm font-medium capitalize">
-                    {t === "parent" ? "Parent Category" : "Subcategory"}
-                  </span>
+                  <span className="text-sm font-medium">{t === "parent" ? "Parent Category" : "Subcategory"}</span>
                 </label>
               ))}
             </div>
           </div>
         )}
 
-        {type === "subcategory" && (
+        {isSub && (
           <div>
-            <label className="block text-text-secondary text-sm font-medium mb-2">
+            <label htmlFor="category-parent" className="block text-text-secondary text-sm font-medium mb-2">
               Parent Category <span className="text-error">*</span>
             </label>
             <select
+              id="category-parent"
               value={parentId}
-              onChange={(e) => setParentId(e.target.value)}
-              className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-full font-normal"
+              disabled={isEdit}
+              onChange={(e) => {
+                setParentId(e.target.value);
+                setErrors((p) => ({ ...p, parentId: undefined }));
+              }}
+              className={`${inputCls(!!errors.parentId)} disabled:opacity-60`}
             >
-              <option value="">Select parent category</option>
+              <option value="">
+                {categories.isLoading ? "Loading categories…" : "Select parent category"}
+              </option>
               {(categories.data ?? []).map((c: AdminCategory) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
               ))}
             </select>
+            {errors.parentId && <p className="text-error text-xs mt-1.5">{errors.parentId}</p>}
           </div>
         )}
 
-        {type === "parent" && (
+        <div>
+          <label htmlFor="category-name" className="block text-text-secondary text-sm font-medium mb-2">
+            {noun} Name <span className="text-error">*</span>
+          </label>
+          <input
+            id="category-name"
+            type="text"
+            autoFocus
+            maxLength={80}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setErrors((p) => ({ ...p, name: undefined }));
+            }}
+            placeholder={isSub ? "e.g. Notebooks" : "e.g. School Stationery"}
+            className={inputCls(!!errors.name)}
+          />
+          {errors.name && <p className="text-error text-xs mt-1.5">{errors.name}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="category-slug" className="block text-text-secondary text-sm font-medium mb-2">
+            URL Slug <span className="text-text-tertiary font-normal">(optional)</span>
+          </label>
+          <input
+            id="category-slug"
+            type="text"
+            maxLength={80}
+            value={slug}
+            onChange={(e) => {
+              setSlug(e.target.value);
+              setErrors((p) => ({ ...p, slug: undefined }));
+            }}
+            placeholder={isEdit ? "Keep the current slug" : "Generated from the name"}
+            className={inputCls(!!errors.slug)}
+          />
+          {errors.slug ? (
+            <p className="text-error text-xs mt-1.5">{errors.slug}</p>
+          ) : (
+            <p className="text-text-tertiary text-xs mt-1.5">
+              /{slugPreview || (isSub ? "subcategory" : "category")}
+              {isEdit && !slug.trim() && draft?.slug ? ` · currently /${draft.slug}` : ""}
+            </p>
+          )}
+        </div>
+
+        {!isSub && (
           <div className="flex items-center justify-between pt-2 border-t border-divider">
             <div>
               <p className="text-text-primary text-sm font-medium">Active</p>
@@ -176,7 +261,7 @@ export function CategoryModal({ open, onClose, draft, defaultParentId }: Categor
             <Switch checked={active} onChange={setActive} label="Active" />
           </div>
         )}
-      </div>
+      </form>
     </ModalWrapper>
   );
 }

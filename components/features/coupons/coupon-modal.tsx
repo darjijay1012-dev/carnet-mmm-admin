@@ -19,6 +19,19 @@ interface CouponModalProps {
   editing?: AdminCoupon | null;
 }
 
+/** Today as YYYY-MM-DD in the browser's time zone (what a date input holds). */
+function todayLocal(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** An ISO timestamp as the local YYYY-MM-DD a date input shows. */
+function toLocalDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function CouponModal({ open, onClose, editing }: CouponModalProps) {
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
@@ -42,7 +55,7 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
       setMinOrder(editing?.minOrderValue != null ? String(editing.minOrderValue) : "");
       setMaxDiscount(editing?.maxDiscount != null ? String(editing.maxDiscount) : "");
       setUsageLimit(editing?.usageLimit != null ? String(editing.usageLimit) : "");
-      setExpiry(editing?.expiresAt ? editing.expiresAt.slice(0, 10) : "");
+      setExpiry(editing?.expiresAt ? toLocalDate(editing.expiresAt) : "");
       setActive(editing?.active ?? true);
     }
   }, [open, editing]);
@@ -50,20 +63,52 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
   const inputCls =
     "bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full font-normal";
 
+  /** Problems with the form, in display order; empty when it can be saved. */
+  function problems(): string[] {
+    const out: string[] = [];
+    const codeTrim = code.trim();
+    if (codeTrim.length < 2) out.push("Coupon code must be at least 2 characters");
+    if (!/^[A-Z0-9_-]*$/.test(codeTrim.toUpperCase())) out.push("Coupon code can only use letters, numbers, - and _");
+    if (!title.trim()) out.push("Display title is required");
+    const v = Number(value);
+    if (type !== "freeship") {
+      if (value.trim() === "" || !Number.isFinite(v) || v <= 0) out.push("Enter a discount value greater than 0");
+      else if (type === "percentage" && v > 100) out.push("A percentage discount can't be more than 100%");
+    }
+    if (minOrder.trim() !== "" && (!Number.isFinite(Number(minOrder)) || Number(minOrder) < 0)) {
+      out.push("Minimum order must be 0 or more");
+    }
+    if (maxDiscount.trim() !== "" && (!Number.isFinite(Number(maxDiscount)) || Number(maxDiscount) <= 0)) {
+      out.push("Max discount must be greater than 0 (or leave it empty)");
+    }
+    if (usageLimit.trim() !== "" && (!Number.isInteger(Number(usageLimit)) || Number(usageLimit) <= 0)) {
+      out.push("Usage limit must be a whole number (or leave it empty for unlimited)");
+    }
+    if (!expiry) out.push("Pick an expiry date");
+    else if (!editing && expiry < todayLocal()) out.push("Expiry date can't be in the past");
+    return out;
+  }
+
   async function handleSave() {
-    if (!code.trim() || !title.trim() || !value) {
-      toast.error("Code, title and discount value are required");
+    const found = problems();
+    if (found.length) {
+      toast.error(found[0]);
       return;
     }
+    const blankToNull = (v: string) => (v.trim() === "" ? null : Number(v));
     const draft: CouponDraft = {
       code: code.trim().toUpperCase(),
       title: title.trim(),
       type,
-      value: Number(value),
-      minOrderValue: minOrder ? Number(minOrder) : undefined,
-      maxDiscount: maxDiscount ? Number(maxDiscount) : undefined,
-      usageLimit: usageLimit ? Number(usageLimit) : undefined,
-      expiresAt: expiry ? new Date(expiry).toISOString() : undefined,
+      value: type === "freeship" ? Number(value) || 0 : Number(value),
+      // Blank = no minimum / no cap / unlimited. Sent explicitly so clearing a
+      // field on edit actually clears it (an omitted key keeps the old value).
+      minOrderValue: minOrder.trim() === "" ? 0 : Number(minOrder),
+      maxDiscount: type === "percentage" ? blankToNull(maxDiscount) : null,
+      usageLimit: blankToNull(usageLimit),
+      // End of the chosen day in the admin's time zone — "expires 31 Dec"
+      // used to mean 05:30 IST on 31 Dec (midnight UTC).
+      expiresAt: new Date(`${expiry}T23:59:59.999`).toISOString(),
       active,
     };
     try {
@@ -115,7 +160,8 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
             <input
               type="text"
               value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              maxLength={40}
+              onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s+/g, ""))}
               placeholder="e.g. BACK2SCHOOL"
               disabled={!!editing}
               className={inputCls + (editing ? " opacity-60 cursor-not-allowed" : "")}
@@ -147,6 +193,7 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
             ).map(([val, label]) => (
               <button
                 key={val}
+                type="button"
                 onClick={() => setType(val)}
                 className={`flex-1 py-2.5 text-sm font-medium rounded-card border transition-colors ${
                   type === val
@@ -163,8 +210,8 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-text-secondary text-sm font-medium mb-2">
-              {type === "percentage" ? "Discount %" : type === "flat" ? "Discount ₹" : "Value"}{" "}
-              <span className="text-error">*</span>
+              {type === "percentage" ? "Discount %" : type === "flat" ? "Discount ₹" : "Value (optional)"}{" "}
+              {type !== "freeship" && <span className="text-error">*</span>}
             </label>
             <input
               type="number"
@@ -212,9 +259,12 @@ export function CouponModal({ open, onClose, editing }: CouponModalProps) {
         </div>
 
         <div>
-          <label className="block text-text-secondary text-sm font-medium mb-2">Expiry Date</label>
+          <label className="block text-text-secondary text-sm font-medium mb-2">
+            Expiry Date <span className="text-error">*</span>
+          </label>
           <input
             type="date"
+            min={editing ? undefined : todayLocal()}
             value={expiry}
             onChange={(e) => setExpiry(e.target.value)}
             className={inputCls}

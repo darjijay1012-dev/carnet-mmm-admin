@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useRef } from "react";
 import { ArrowUp, Plus, Trash2 } from "lucide-react";
 
 import ProductImageUpload from "@/components/shared/product-image-upload";
@@ -74,7 +75,10 @@ export const colorToVariant = (c: ColorDraft): AdminProductVariant => ({
 export const totalStock = (colors: ColorDraft[]) => colors.reduce((sum, c) => sum + (Number(c.stock) || 0), 0);
 
 /** The first thing to fix before saving, or null. Photos are only needed to publish. */
-export function colorsProblem(colors: ColorDraft[], publishing: boolean): string | null {
+export function colorsProblem(
+  colors: ColorDraft[],
+  { publishing, mrp }: { publishing: boolean; mrp: number | null },
+): string | null {
   if (colors.length === 0) return "Add at least one colour, or choose Single product";
   const seen = new Set<string>();
   for (const c of colors) {
@@ -85,6 +89,7 @@ export function colorsProblem(colors: ColorDraft[], publishing: boolean): string
     const stock = Number(c.stock || 0);
     if (!Number.isInteger(stock) || stock < 0) return `${name}: stock must be a whole number`;
     if (c.price.trim() !== "" && !(Number(c.price) > 0)) return `${name}: price must be more than 0, or left blank`;
+    if (mrp && Number(c.price) > mrp) return `${name}: price can't be more than the MRP`;
     if (publishing && c.images.length === 0) return `${name}: add at least one photo`;
   }
   return null;
@@ -93,12 +98,42 @@ export function colorsProblem(colors: ColorDraft[], publishing: boolean): string
 interface ColorsEditorProps {
   colors: ColorDraft[];
   onChange: (update: (colors: ColorDraft[]) => ColorDraft[]) => void;
-  productId: string;
   salePrice: number;
+  /** True while photos of any colour are uploading, so the form can hold off saving. */
+  onBusyChange?: (busy: boolean) => void;
+  disabled?: boolean;
+}
+
+/** One colour's photos. Its own component so each reports its uploads separately. */
+function ColorPhotos({
+  colorKey,
+  images,
+  onChange,
+  onBusy,
+  disabled,
+}: {
+  colorKey: string;
+  images: string[];
+  onChange: (images: string[]) => void;
+  onBusy: (key: string, busy: boolean) => void;
+  disabled?: boolean;
+}) {
+  const report = useCallback((busy: boolean) => onBusy(colorKey, busy), [colorKey, onBusy]);
+  return <ProductImageUpload compact images={images} onChange={onChange} onBusyChange={report} disabled={disabled} />;
 }
 
 /** The colours a product comes in, each with its own photos, stock and price. */
-export default function ColorsEditor({ colors, onChange, productId, salePrice }: ColorsEditorProps) {
+export default function ColorsEditor({ colors, onChange, salePrice, onBusyChange, disabled }: ColorsEditorProps) {
+  const uploading = useRef(new Set<string>());
+  const onBusy = useCallback(
+    (key: string, busy: boolean) => {
+      if (busy) uploading.current.add(key);
+      else uploading.current.delete(key);
+      onBusyChange?.(uploading.current.size > 0);
+    },
+    [onBusyChange],
+  );
+
   const edit = (key: string, change: Partial<ColorDraft>) =>
     onChange((list) => list.map((c) => (c.key === key ? { ...c, ...change } : c)));
   const remove = (key: string) => onChange((list) => list.filter((c) => c.key !== key));
@@ -216,11 +251,12 @@ export default function ColorsEditor({ colors, onChange, productId, salePrice }:
             </div>
 
             <p className={labelCls}>Photos of the {c.name.trim() ? `${c.name.trim()} one` : "product in this colour"}</p>
-            <ProductImageUpload
-              compact
+            <ColorPhotos
+              colorKey={c.key}
               images={c.images}
               onChange={(images) => edit(c.key, { images })}
-              productId={productId}
+              onBusy={onBusy}
+              disabled={disabled}
             />
           </div>
         );

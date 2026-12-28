@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ColumnDef } from "@tanstack/react-table";
-import { Banknote, AlertCircle, TrendingUp, CheckCircle, Loader2 } from "lucide-react";
+import { Banknote, AlertCircle, TrendingUp, CheckCircle, Loader2, RotateCcw } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { SearchInput } from "@/components/shared/search-input";
@@ -10,39 +10,117 @@ import { DataTable } from "@/components/shared/data-table";
 import { StatusChip } from "@/components/shared/status-chip";
 import {
   CodOrderRow,
+  CodStatus,
   useCodOrders,
   useCodSummary,
   useMarkCodCollected,
+  useRetryCodCollection,
 } from "@/lib/api/cod";
+import { useCan } from "@/lib/hooks/use-can";
 import { formatINR } from "@/lib/utils/currency";
 import { formatDate } from "@/lib/utils/date";
 
-function CodStatusChip({ status }: { status: CodOrderRow["status"] }) {
-  if (status === "collected") return <StatusChip status="Captured" />;
-  if (status === "remitted") return <StatusChip status="Delivered" />;
+function CodStatusChip({ status }: { status: CodStatus }) {
+  if (status === "Collected") return <StatusChip status="Captured" />;
+  if (status === "Failed") return <StatusChip status="Failed" />;
   return <StatusChip status="Pending" />;
 }
 
-function MarkCollectedButton({ row }: { row: CodOrderRow }) {
+function RowActions({ row, canWrite }: { row: CodOrderRow; canWrite: boolean }) {
   const mark = useMarkCodCollected();
-  const onClick = async () => {
+  const retry = useRetryCodCollection();
+  const [confirming, setConfirming] = useState(false);
+  const [amount, setAmount] = useState(String(row.total));
+
+  if (!canWrite || row.status === "Collected") return null;
+
+  if (row.status === "Failed") {
+    return (
+      <button
+        onClick={async () => {
+          try {
+            await retry.mutateAsync(row.id);
+            toast.success(`${row.orderNumber} moved back to pending`);
+          } catch (err) {
+            toast.error((err as Error).message || "Couldn't retry this collection");
+          }
+        }}
+        disabled={retry.isPending}
+        className="text-primary font-medium text-xs rounded-button h-8 px-3 border border-divider hover:bg-surface-variant flex items-center gap-1 disabled:opacity-50"
+      >
+        <RotateCcw className="w-3.5 h-3.5" />
+        {retry.isPending ? "Saving…" : "Retry"}
+      </button>
+    );
+  }
+
+  if (!confirming) {
+    return (
+      <button
+        onClick={() => {
+          setAmount(String(row.total));
+          setConfirming(true);
+        }}
+        className="bg-success/10 text-success font-medium text-xs rounded-button h-8 px-3 hover:bg-success/20 flex items-center gap-1"
+      >
+        <CheckCircle className="w-3.5 h-3.5" />
+        Mark Collected
+      </button>
+    );
+  }
+
+  const value = Number(amount);
+  const valid = amount.trim() !== "" && Number.isFinite(value) && value > 0;
+  const submit = async () => {
+    if (!valid) {
+      toast.error("Enter the amount collected (more than ₹0)");
+      return;
+    }
     try {
-      await mark.mutateAsync({ orderId: row.id, amount: row.total });
+      await mark.mutateAsync({ orderId: row.id, amount: Math.round(value * 100) / 100 });
       toast.success(`${row.orderNumber} marked collected`);
+      setConfirming(false);
     } catch (err) {
-      toast.error((err as Error).message || "Failed to update");
+      toast.error((err as Error).message || "Couldn't mark this order collected");
     }
   };
-  if (row.status === "collected" || row.status === "remitted") return null;
+
   return (
-    <button
-      onClick={onClick}
-      disabled={mark.isPending}
-      className="bg-success/10 text-success font-medium text-xs rounded-button h-8 px-3 hover:bg-success/20 flex items-center gap-1 disabled:opacity-50"
+    <form
+      className="flex items-center gap-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
     >
-      <CheckCircle className="w-3.5 h-3.5" />
-      {mark.isPending ? "Saving…" : "Mark Collected"}
-    </button>
+      <span className="text-xs text-text-tertiary">₹</span>
+      <input
+        autoFocus
+        type="number"
+        min="0"
+        step="0.01"
+        inputMode="decimal"
+        aria-label="Amount collected"
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+        className="w-24 h-8 px-2 text-sm rounded-input border border-divider focus:outline-none focus:border-primary"
+      />
+      <button
+        type="submit"
+        disabled={mark.isPending || !valid}
+        className="bg-success text-white font-medium text-xs rounded-button h-8 px-3 disabled:opacity-50"
+      >
+        {mark.isPending ? "Saving…" : "Confirm"}
+      </button>
+      <button
+        type="button"
+        onClick={() => setConfirming(false)}
+        disabled={mark.isPending}
+        className="text-text-secondary text-xs h-8 px-2 hover:text-text-primary"
+      >
+        Cancel
+      </button>
+    </form>
   );
 }
 
@@ -71,7 +149,9 @@ function KpiCard({ label, value, icon: Icon, color }: KpiProps) {
 }
 
 export default function CodPage() {
-  const [status, setStatus] = useState<CodOrderRow["status"] | "all">("all");
+  const [status, setStatus] = useState<CodStatus | "all">("all");
+  const { can } = useCan();
+  const canWrite = can("cod:write");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
 
@@ -101,10 +181,10 @@ export default function CodPage() {
       ),
     },
     {
-      accessorKey: "city",
-      header: "City",
+      accessorKey: "address",
+      header: "Address",
       cell: ({ row }) => (
-        <span className="text-text-secondary text-sm">{row.original.city}</span>
+        <span className="text-text-secondary text-sm">{row.original.address || "—"}</span>
       ),
     },
     {
@@ -130,8 +210,11 @@ export default function CodPage() {
       accessorKey: "collectedAt",
       header: "Collected",
       cell: ({ row }) =>
-        row.original.collectedAt ? (
-          <span className="text-text-secondary text-sm">{formatDate(row.original.collectedAt)}</span>
+        row.original.status === "Collected" ? (
+          <span className="text-text-secondary text-sm">
+            {formatINR(row.original.collected ?? row.original.total)}
+            {row.original.collectedAt ? ` · ${formatDate(row.original.collectedAt)}` : ""}
+          </span>
         ) : (
           <span className="text-text-tertiary text-sm">—</span>
         ),
@@ -140,7 +223,7 @@ export default function CodPage() {
       id: "actions",
       header: "",
       enableSorting: false,
-      cell: ({ row }) => <MarkCollectedButton row={row.original} />,
+      cell: ({ row }) => <RowActions row={row.original} canWrite={canWrite} />,
     },
   ];
 
@@ -148,26 +231,30 @@ export default function CodPage() {
     <div>
       <div className="grid grid-cols-4 gap-4 mb-5">
         <KpiCard
-          label="Pending COD"
-          value={summary.isLoading ? "…" : String(summary.data?.pendingCount ?? 0)}
+          label="Pending Collection"
+          value={summary.isLoading ? "…" : formatINR(summary.data?.pendingCollection ?? 0)}
           icon={AlertCircle}
           color="#F59E0B"
         />
         <KpiCard
-          label="Pending Amount"
-          value={summary.isLoading ? "…" : formatINR(summary.data?.pendingAmount ?? 0)}
+          label="COD Orders Today"
+          value={
+            summary.isLoading
+              ? "…"
+              : `${summary.data?.codOrdersToday ?? 0} · ${summary.data?.conversionRate ?? 0}% collected`
+          }
           icon={Banknote}
           color="#E8A020"
         />
         <KpiCard
-          label="Collected Today"
-          value={summary.isLoading ? "…" : String(summary.data?.collectedToday ?? 0)}
+          label="Cash Collected Today"
+          value={summary.isLoading ? "…" : formatINR(summary.data?.cashCollectedToday ?? 0)}
           icon={CheckCircle}
           color="#2D9B4E"
         />
         <KpiCard
-          label="Collected Amount"
-          value={summary.isLoading ? "…" : formatINR(summary.data?.collectedTodayAmount ?? 0)}
+          label="Collected This Month"
+          value={summary.isLoading ? "…" : formatINR(summary.data?.thisMonth ?? 0)}
           icon={TrendingUp}
           color="#1C2951"
         />
@@ -186,15 +273,15 @@ export default function CodPage() {
         <select
           value={status}
           onChange={(e) => {
-            setStatus(e.target.value as CodOrderRow["status"] | "all");
+            setStatus(e.target.value as CodStatus | "all");
             setPage(1);
           }}
           className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
         >
           <option value="all">All</option>
-          <option value="pending_collection">Pending</option>
-          <option value="collected">Collected</option>
-          <option value="remitted">Remitted</option>
+          <option value="Pending">Pending</option>
+          <option value="Collected">Collected</option>
+          <option value="Failed">Failed</option>
         </select>
       </div>
 

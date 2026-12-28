@@ -57,6 +57,40 @@ export class ApiError extends Error {
   }
 }
 
+const FIELD_LABELS: Record<string, string> = {
+  mrp: "MRP",
+  sku: "SKU",
+  hsnCode: "HSN code",
+  gstRate: "GST rate",
+  imageUrl: "Image",
+  ctaUrl: "CTA link",
+  ctaText: "CTA text",
+  expiresAt: "Expiry date",
+  startsAt: "Start date",
+  weightKg: "Weight",
+};
+
+/** "salePrice" → "Sale price", "items.0.productId" → "Product id". */
+export function fieldLabel(field: string): string {
+  const key = field.split(".").reverse().find((p) => !/^\d+$/.test(p)) ?? field;
+  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
+  const words = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * Older backend builds return Zod's default text — "Required", "Expected
+ * number, received string" — which doesn't say which field is wrong, so a form
+ * with every visible field filled in showed a bare "Required". Name the field.
+ */
+function readableMessage(message: string, field?: string): string {
+  if (!field) return message;
+  const label = fieldLabel(field);
+  if (message === "Required") return `${label} is required`;
+  if (/^(Expected |Invalid |String must|Number must|Array must)/.test(message)) return `${label}: ${message}`;
+  return message;
+}
+
 /** Used by route guards / 401 handlers to bounce the admin back to login. */
 let onSessionExpiredHandler: (() => void) | null = null;
 export function setOnAdminSessionExpired(fn: (() => void) | null) {
@@ -113,15 +147,29 @@ function buildClient(): AxiosInstance {
         }
       }
 
-      const payload = error.response?.data;
+      let payload = error.response?.data;
+      // Downloads ask for a Blob, so an error body arrives as a Blob too:
+      // read it back as JSON so the admin sees the server's message.
+      if (typeof Blob !== "undefined" && (payload as unknown) instanceof Blob) {
+        try {
+          payload = JSON.parse(await (payload as unknown as Blob).text());
+        } catch {
+          payload = undefined;
+        }
+      }
       const err = payload?.error;
+      const timedOut = error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
       throw new ApiError({
-        code: err?.code ?? (status === 0 ? "NETWORK" : "UNKNOWN"),
-        message:
-          err?.message ??
-          (status === 0
-            ? "Cannot reach the server. Check your network."
-            : error.message || "Something went wrong"),
+        code: err?.code ?? (timedOut ? "TIMEOUT" : status === 0 ? "NETWORK" : "UNKNOWN"),
+        message: err?.message
+          ? readableMessage(err.message, err.field)
+          : timedOut
+            ? "The server took too long to answer. Please try again."
+            : status === 0
+              ? "Cannot reach the server. Check your network."
+              : status === 413
+                ? "That's too large for the server to accept."
+                : error.message || "Something went wrong",
         status,
         field: err?.field,
         details: err?.details,

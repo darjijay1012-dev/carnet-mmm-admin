@@ -4,7 +4,7 @@ interface KpiCardProps {
   label: string;
   value: string;
   trend: string;
-  trendType: "up" | "down" | "warning" | "error" | "link";
+  trendType: "up" | "down" | "warning" | "error" | "link" | "neutral";
   icon: LucideIcon;
   iconColor?: string;
   onClick?: () => void;
@@ -16,6 +16,7 @@ export function KpiCard({ label, value, trend, trendType, icon: Icon, iconColor,
     trendType === "down" ? "#E63946" :
     trendType === "error" ? "#E63946" :
     trendType === "link" ? "#E8A020" :
+    trendType === "neutral" ? "#9298A8" :
     "#F59E0B";
 
   const showPill = trendType === "warning";

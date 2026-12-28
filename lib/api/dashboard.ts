@@ -24,6 +24,8 @@ interface DashboardStatsRaw {
   trends?: {
     orders?: string;
     revenue?: string;
+    /** Newer builds: "+12% vs yesterday". */
+    revenuePct?: string;
     deliveries?: string;
   };
 }
@@ -41,10 +43,10 @@ export interface DashboardSummary {
 }
 
 /** Extract the leading signed number from a trend string like "+5% vs yesterday". */
-function parsePct(s?: string): number {
-  if (!s) return 0;
+function parsePct(s?: string): number | undefined {
+  if (!s) return undefined;
   const m = s.match(/-?\d+(\.\d+)?/);
-  return m ? Number(m[0]) : 0;
+  return m ? Number(m[0]) : undefined;
 }
 
 export function useDashboardSummary() {
@@ -57,11 +59,11 @@ export function useDashboardSummary() {
         todayOrders: stats.todayOrders ?? 0,
         pendingOrders: stats.pendingDeliveries ?? 0,
         lowStockCount: stats.lowStockAlerts ?? 0,
-        // Backend exposes the orders trend as a percentage string; revenue trend
-        // is an absolute rupee delta, so only the orders % is surfaced here.
+        // `trends.revenue` is a rupee delta; the % is `trends.revenuePct`
+        // (newer builds). Without it the revenue card shows no trend.
         deltas: {
           orders: parsePct(stats.trends?.orders),
-          revenue: 0,
+          revenue: parsePct(stats.trends?.revenuePct),
         },
       };
     },
@@ -76,6 +78,42 @@ export interface DashboardCategoryOrders {
   color?: string;
 }
 
+export type DashboardPeriod = "7D" | "30D" | "90D";
+
+export interface DashboardRevenuePoint {
+  date: string;
+  revenue: number;
+}
+
+/** GET /admin/dashboard/revenue-chart — needs only dashboard:read. */
+export function useDashboardRevenue(period: DashboardPeriod) {
+  return useQuery({
+    queryKey: ["dashboard", "revenue-chart", period],
+    queryFn: () =>
+      get<DashboardRevenuePoint[]>("/admin/dashboard/revenue-chart", { params: { period } }),
+    refetchInterval: 60_000,
+  });
+}
+
+export interface DashboardTopProduct {
+  rank: number;
+  productId?: string;
+  name: string;
+  unitsSold: number;
+  revenue: number;
+  imageUrl?: string | null;
+}
+
+/** GET /admin/dashboard/top-products — last 7 days, by revenue. */
+export function useDashboardTopProducts(limit = 5) {
+  return useQuery({
+    queryKey: ["dashboard", "top-products", limit],
+    queryFn: () =>
+      get<DashboardTopProduct[]>("/admin/dashboard/top-products", { params: { limit } }),
+    refetchInterval: 60_000,
+  });
+}
+
 /** Orders-by-category breakdown for the dashboard donut. */
 export function useDashboardCategoryOrders() {
   return useQuery({
@@ -86,7 +124,10 @@ export function useDashboardCategoryOrders() {
 }
 
 export interface DashboardRecentOrder {
+  /** Order number, e.g. "CMM-1042" (also opens /orders/:id). */
   id: string;
+  internalId?: string;
+  paymentStatus?: string | null;
   customer: string;
   customerPhone: string;
   city: string;

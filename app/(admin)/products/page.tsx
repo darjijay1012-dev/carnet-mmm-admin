@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ColumnDef } from "@tanstack/react-table";
-import { Plus, Upload, Download, Edit, Trash2, AlertTriangle, Copy, Loader2 } from "lucide-react";
+import { Plus, Upload, Download, Edit, Trash2, AlertTriangle, Copy, Loader2, FileSpreadsheet } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { SearchInput } from "@/components/shared/search-input";
@@ -12,7 +12,7 @@ import { ConfirmDeleteModal } from "@/components/shared/confirm-delete-modal";
 import { useAdminCategories } from "@/lib/api/categories";
 import {
   AdminProduct,
-  importProductsCsv,
+  exportProductsCsv,
   useAdminProducts,
   useDeleteProduct,
   useDuplicateProduct,
@@ -21,6 +21,9 @@ import {
 } from "@/lib/api/products";
 import { formatINR } from "@/lib/utils/currency";
 import { Switch } from "@/components/shared/switch";
+import { useCan } from "@/lib/hooks/use-can";
+import { ProductImportModal } from "@/components/features/products/product-import-modal";
+import { buildProductTemplate, downloadText } from "@/lib/utils/product-csv";
 
 function StockBadge({ stock, threshold }: { stock: number; threshold: number }) {
   if (stock === 0)
@@ -42,7 +45,7 @@ function StockBadge({ stock, threshold }: { stock: number; threshold: number }) 
   );
 }
 
-function StatusToggle({ product }: { product: AdminProduct }) {
+function StatusToggle({ product, disabled }: { product: AdminProduct; disabled?: boolean }) {
   const update = useUpdateProduct(product.id);
   const isActive = product.status === "Active";
 
@@ -57,18 +60,21 @@ function StatusToggle({ product }: { product: AdminProduct }) {
   };
 
   return (
-    <Switch checked={isActive} onChange={() => onToggle()} disabled={update.isPending} label="Product active" title={isActive ? "Deactivate product" : "Activate product"} />
+    <Switch checked={isActive} onChange={() => onToggle()} disabled={disabled || update.isPending} label="Product active" title={isActive ? "Deactivate product" : "Activate product"} />
   );
 }
 
 export default function ProductsPage() {
+  const { can } = useCan();
+  const canWrite = can("products:write");
+  const canDelete = can("products:delete");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [statusFilter, setStatusFilter] =
     useState<"All" | "Active" | "Draft" | "Out of Stock">("All");
   const [page, setPage] = useState(1);
-  const [importing, setImporting] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [toDelete, setToDelete] = useState<AdminProduct | null>(null);
 
   const products = useAdminProducts({
@@ -86,73 +92,21 @@ export default function ProductsPage() {
   const rows = products.data?.data ?? [];
   const meta = products.data?.meta;
 
-  const handleImport = async (file: File) => {
-    setImporting(true);
+  const handleExport = async () => {
     try {
-      const result = await importProductsCsv(file);
-      if (result.imported > 0) {
-        toast.success(
-          `Imported ${result.imported} product${result.imported === 1 ? "" : "s"}` +
-            (result.failed ? ` · ${result.failed} skipped` : ""),
-        );
-      } else {
-        toast.error(
-          result.failed
-            ? `No products imported · ${result.failed} rows had errors`
-            : "Nothing to import — the file had no data rows",
-        );
-      }
-      // Surface the first couple of row errors so the admin can fix the file.
-      if (result.errors?.length) {
-        const preview = result.errors
-          .slice(0, 2)
-          .map((e) => `Row ${e.row}: ${e.message}`)
-          .join("\n");
-        toast.error(preview, { duration: 6000 });
-      }
-      products.refetch();
+      await exportProductsCsv({
+        search: search.trim() || undefined,
+        category: categoryFilter === "All" ? undefined : categoryFilter,
+        status: statusFilter,
+      });
+      toast.success("Products downloaded");
     } catch (err) {
-      toast.error((err as Error).message || "Import failed");
-    } finally {
-      setImporting(false);
+      toast.error((err as Error).message || "Couldn't download the products");
     }
   };
 
-  // Bulk-insert template. Images are intentionally omitted — admins add them
-  // per product afterwards via the edit screen (the import only seeds records).
   const handleDownloadTemplate = () => {
-    const headers = [
-      "name",
-      "brand",
-      "sku",
-      "slug",
-      "category",
-      "mrp",
-      "salePrice",
-      "stock",
-      "lowStockThreshold",
-    ];
-    const sample = [
-      "Classmate Spiral Notebook A5",
-      "Classmate",
-      "CM-A5-001",
-      "classmate-spiral-notebook-a5",
-      "Notebooks",
-      "120",
-      "85",
-      "50",
-      "5",
-    ];
-    const csv = `﻿${headers.join(",")}\r\n${sample.join(",")}\r\n`;
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "carnet-products-template.csv";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    downloadText(buildProductTemplate(categories.data ?? []), "carnet-products-template.csv");
   };
 
   const handleDuplicate = async (p: AdminProduct) => {
@@ -242,7 +196,7 @@ export default function ProductsPage() {
       size: 130,
       cell: ({ row }) => (
         <div className="flex items-center gap-2 min-w-[110px]">
-          <StatusToggle product={row.original} />
+          <StatusToggle product={row.original} disabled={!canWrite} />
           <span className="text-xs text-text-secondary whitespace-nowrap">{row.original.status}</span>
         </div>
       ),
@@ -254,25 +208,29 @@ export default function ProductsPage() {
       cell: ({ row }) => (
         <div className="flex items-center gap-1">
           <Link href={`/products/${row.original.id}`} onClick={(e) => e.stopPropagation()}>
-            <button className="text-text-tertiary hover:text-primary transition-colors p-1.5 rounded" title="Edit">
+            <button className="text-text-tertiary hover:text-primary transition-colors p-1.5 rounded" title={canWrite ? "Edit" : "View"}>
               <Edit className="w-4 h-4" />
             </button>
           </Link>
-          <button
-            onClick={() => handleDuplicate(row.original)}
-            disabled={duplicate.isPending}
-            className="text-text-tertiary hover:text-accent transition-colors p-1.5 rounded"
-            title="Duplicate (POST /v1/admin/products/:id/duplicate)"
-          >
-            <Copy className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setToDelete(row.original)}
-            className="text-text-tertiary hover:text-error transition-colors p-1.5 rounded"
-            title="Delete"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          {canWrite && (
+            <button
+              onClick={() => handleDuplicate(row.original)}
+              disabled={duplicate.isPending}
+              className="text-text-tertiary hover:text-accent transition-colors p-1.5 rounded disabled:opacity-40"
+              title="Duplicate as a hidden draft"
+            >
+              <Copy className="w-4 h-4" />
+            </button>
+          )}
+          {canDelete && (
+            <button
+              onClick={() => setToDelete(row.original)}
+              className="text-text-tertiary hover:text-error transition-colors p-1.5 rounded"
+              title="Delete"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
         </div>
       ),
     },
@@ -287,40 +245,45 @@ export default function ProductsPage() {
             : `Showing ${rows.length} of ${meta?.total ?? rows.length} products`}
         </p>
         <div className="flex gap-2">
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".csv,text/csv"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) handleImport(f);
-              e.target.value = "";
-            }}
-          />
           <button
             onClick={handleDownloadTemplate}
             className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2"
-            title="Download the CSV template for bulk product import"
+            title="Download the CSV template for adding products in bulk"
           >
-            <Download className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3.5 h-3.5" />
             Template
           </button>
           <button
-            onClick={() => fileInput.current?.click()}
-            disabled={importing}
+            onClick={async () => {
+              setExporting(true);
+              await handleExport();
+              setExporting(false);
+            }}
+            disabled={exporting}
             className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
-            title="Bulk-insert products from a CSV file, then add images per product"
+            title="Download the products matching the filters as CSV (same columns as the template)"
           >
-            <Upload className="w-3.5 h-3.5" />
-            {importing ? "Importing…" : "Import CSV"}
+            {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+            Export CSV
           </button>
+          {canWrite && (
+            <button
+              onClick={() => setImportOpen(true)}
+              className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2"
+              title="Add or update products from a CSV file, with pictures"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Import CSV
+            </button>
+          )}
+          {canWrite && (
           <Link href="/products/new">
             <button className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 transition-colors flex items-center gap-2">
               <Plus className="w-3.5 h-3.5" />
               Add New Product
             </button>
           </Link>
+          )}
         </div>
       </div>
 
@@ -328,7 +291,12 @@ export default function ProductsPage() {
         <div className="mb-4 flex items-center gap-3 bg-warning-surface rounded-input border-l-4 border-warning px-4 py-3">
           <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0" />
           <p className="text-text-primary text-sm flex-1">
-            <strong>{(lowStock.data ?? []).length} products need restocking</strong> —{" "}
+            <strong>
+              {(lowStock.data ?? []).length === 1
+                ? "1 product needs restocking"
+                : `${(lowStock.data ?? []).length} products need restocking`}
+            </strong>{" "}
+            —{" "}
             {(lowStock.data ?? []).slice(0, 3).map((p) => `${p.name} (${p.stock} left)`).join(", ")}
             {(lowStock.data ?? []).length > 3 ? "…" : ""}
           </p>
@@ -419,6 +387,17 @@ export default function ProductsPage() {
           </>
         )}
       </div>
+
+      <ProductImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={() => {
+          products.refetch();
+          lowStock.refetch();
+        }}
+        categories={categories.data ?? []}
+        onExport={handleExport}
+      />
 
       <ConfirmDeleteModal
         open={!!toDelete}

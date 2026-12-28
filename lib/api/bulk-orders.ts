@@ -265,7 +265,10 @@ export function useBulkRequest(id: string | null) {
 /* ── Writes ────────────────────────────────────────────────────────────── */
 
 /** Every write returns the full request: cache it and refresh the lists. */
-function useRequestMutation<V>(id: string, fn: (vars: V) => Promise<BulkRequestAdmin>) {
+function useRequestMutation<V, R extends BulkRequestAdmin = BulkRequestAdmin>(
+  id: string,
+  fn: (vars: V) => Promise<R>,
+) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
@@ -315,8 +318,13 @@ export function useSaveBulkQuote(id: string) {
   return useRequestMutation(id, (body: BulkQuoteInput) => put<BulkRequestAdmin>(`${path(id)}/quote`, body));
 }
 
+/** Issued, but with something the admin should fix (bulkRequest.invoice.js). */
+export type BulkInvoiceWarning = "SELLER_GSTIN_MISSING" | "INVOICE_STORAGE_UNAVAILABLE" | string;
+
 export function useGenerateBulkInvoice(id: string) {
-  return useRequestMutation(id, (_: void) => post<BulkRequestAdmin>(`${path(id)}/invoice`));
+  return useRequestMutation(id, (_: void) =>
+    post<BulkRequestAdmin & { warnings?: BulkInvoiceWarning[] }>(`${path(id)}/invoice`),
+  );
 }
 
 export interface BulkSendResult {

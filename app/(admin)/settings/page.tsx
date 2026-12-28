@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FormSkeleton, QueryError } from "@/components/shared/query-error";
 import { AlertTriangle, CheckCircle2, Loader2, Save, XCircle } from "lucide-react";
+import { useCan } from "@/lib/hooks/use-can";
 import toast from "react-hot-toast";
 
 import {
@@ -398,6 +399,8 @@ export default function SettingsPage() {
   const testRzp = useTestRazorpay();
   const testShip = useTestShiprocket();
   const testSmtp = useTestSmtp();
+  const { can } = useCan();
+  const canWrite = can("settings:write");
 
   const saved: AdminSettings = useMemo(() => settings.data ?? {}, [settings.data]);
   const integrations: IntegrationStatus | undefined = settings.data?.integrations;
@@ -536,6 +539,14 @@ export default function SettingsPage() {
       </div>
 
       <div className="bg-surface rounded-card shadow-card p-6 max-w-4xl">
+        {!canWrite && (
+          <p className="text-xs text-text-secondary bg-surface-variant rounded-input px-3 py-2 mb-4">
+            You can view these settings but not change them. Ask a Super Admin for the
+            &ldquo;settings:write&rdquo; permission.
+          </p>
+        )}
+        {/* A read-only role sees the same form with every control disabled. */}
+        <fieldset disabled={!canWrite} className="min-w-0 border-0 p-0 m-0">
         {tab === "general" && (
           <div className="space-y-4">
             <Field
@@ -1154,6 +1165,9 @@ export default function SettingsPage() {
           </div>
         )}
 
+        </fieldset>
+
+        {canWrite && (
         <div className="flex items-center justify-end gap-2 pt-4 mt-4 border-t border-divider">
           {dirty && <span className="text-xs text-text-tertiary mr-auto">Unsaved changes</span>}
           {dirty && (
@@ -1175,6 +1189,7 @@ export default function SettingsPage() {
             {update.isPending ? "Saving…" : `Save ${TABS.find((t) => t.v === tab)?.label}`}
           </button>
         </div>
+        )}
       </div>
     </div>
   );

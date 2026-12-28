@@ -14,8 +14,8 @@ import {
   exportAnalytics,
   useAnalyticsKpis,
   useCategoryShare,
-  useCustomerAcquisition,
   useDailyRevenue,
+  useNewVsReturning,
   usePaymentSplit,
   useTopProducts,
 } from "@/lib/api/analytics";
@@ -62,7 +62,7 @@ export default function AnalyticsPage() {
   const categoryShare = useCategoryShare(args);
   const topProducts = useTopProducts({ ...args, limit: 10 });
   const paymentSplit = usePaymentSplit(args);
-  const acquisition = useCustomerAcquisition(args);
+  const customerSplit = useNewVsReturning(args);
 
   const chartData =
     daily.data?.map((d) => ({
@@ -75,14 +75,17 @@ export default function AnalyticsPage() {
   const categoryBarData =
     categoryShare.data?.map((c) => ({ name: c.category, revenue: c.revenue })) ?? [];
 
-  // Fields can be absent (backend `customerAcquisition` omits returningCustomers);
-  // coalesce so a missing field doesn't turn the whole sum into NaN.
-  const totalNew = acquisition.data?.reduce((s, d) => s + (d.newCustomers ?? 0), 0) ?? 0;
-  const totalReturning =
-    acquisition.data?.reduce((s, d) => s + (d.returningCustomers ?? 0), 0) ?? 0;
-  const totalCustomers = totalNew + totalReturning;
-  const newPct = totalCustomers ? Math.round((totalNew / totalCustomers) * 100) : 0;
-  const returningPct = totalCustomers ? Math.round((totalReturning / totalCustomers) * 100) : 0;
+  // Customers who ordered in the range, split by first-time vs repeat.
+  const splitRow = (name: string) => customerSplit.data?.find((r) => r.name === name);
+  const newRow = splitRow("New");
+  const returningRow = splitRow("Returning");
+  const newPct = newRow?.value ?? 0;
+  const returningPct = returningRow?.value ?? 0;
+  const totalCustomers =
+    newRow?.count !== undefined || returningRow?.count !== undefined
+      ? (newRow?.count ?? 0) + (returningRow?.count ?? 0)
+      : undefined;
+  const hasCustomerData = newPct + returningPct > 0;
 
   const handleExport = async () => {
     setExporting(true);
@@ -176,25 +179,32 @@ export default function AnalyticsPage() {
           },
           {
             label: "New Customers",
-            value: kpis.isLoading ? "…" : String(kpis.data?.customersAcquired ?? 0),
+            value: kpis.isLoading
+              ? "…"
+              : kpis.data?.customersAcquired !== undefined
+                ? String(kpis.data.customersAcquired)
+                : "—",
             trend: kpis.data?.customersDelta,
           },
         ].map(({ label, value, trend }) => {
-          // Deltas can be NaN/Infinity when the previous period is zero.
-          const safeTrend = Number.isFinite(trend) ? (trend as number) : 0;
-          const up = safeTrend >= 0;
+          // No comparison available (or NaN/Infinity when the previous period
+          // was empty): show nothing rather than a made-up 0%.
+          const hasTrend = typeof trend === "number" && Number.isFinite(trend);
+          const up = hasTrend && (trend as number) >= 0;
           return (
             <div key={label} className="bg-surface rounded-card shadow-card p-[18px]">
               <p className="text-xs text-text-secondary">{label}</p>
               <p className="text-[30px] font-semibold mt-1.5 -tracking-[0.6px] text-text-primary">{value}</p>
-              <div
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-pill text-[11.5px] font-semibold mt-2 ${
-                  up ? "bg-success-surface text-success" : "bg-error-surface text-error"
-                }`}
-              >
-                {up ? "↑" : "↓"} {Math.abs(safeTrend).toFixed(1)}%
-                <span className="font-normal">vs prev. period</span>
-              </div>
+              {hasTrend && !kpis.isLoading && (
+                <div
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-pill text-[11.5px] font-semibold mt-2 ${
+                    up ? "bg-success-surface text-success" : "bg-error-surface text-error"
+                  }`}
+                >
+                  {up ? "↑" : "↓"} {Math.abs(trend as number).toFixed(1)}%
+                  <span className="font-normal">vs prev. period</span>
+                </div>
+              )}
             </div>
           );
         })}
@@ -271,7 +281,9 @@ export default function AnalyticsPage() {
       {/* Row 3 */}
       <div className="grid grid-cols-5 gap-4">
         <div className="col-span-3 bg-surface rounded-card shadow-card p-5">
-          <SectionHeader title="Prepaid vs COD Revenue" />
+          <SectionHeader
+            title={customRangeValid ? "Prepaid vs COD Revenue" : "Prepaid vs COD Revenue (last 6 months)"}
+          />
           {paymentSplit.isLoading ? (
             <div className="h-[220px] flex items-center justify-center text-text-tertiary text-sm">Loading…</div>
           ) : (paymentSplit.data ?? []).length === 0 ? (
@@ -283,15 +295,20 @@ export default function AnalyticsPage() {
 
         <div className="col-span-2 bg-surface rounded-card shadow-card p-5">
           <SectionHeader title="Customer Breakdown" />
-          {acquisition.isLoading ? (
+          {customerSplit.isLoading ? (
             <div className="h-[220px] flex items-center justify-center text-text-tertiary text-sm">Loading…</div>
-          ) : totalCustomers === 0 ? (
+          ) : customerSplit.isError ? (
+            <EmptyState
+              title="Couldn't load customers"
+              description={(customerSplit.error as Error)?.message}
+            />
+          ) : !hasCustomerData ? (
             <EmptyState title="No customer activity" />
           ) : (
             <div className="flex flex-col items-center mt-4 space-y-4">
               {[
-                { name: "Returning", value: returningPct, color: "#1C2951", count: totalReturning },
-                { name: "New", value: newPct, color: "#E8A020", count: totalNew },
+                { name: "Returning", value: returningPct, color: "#1C2951", count: returningRow?.count },
+                { name: "New", value: newPct, color: "#E8A020", count: newRow?.count },
               ].map((seg) => (
                 <div key={seg.name} className="w-full">
                   <div className="flex items-center justify-between mb-1.5">
@@ -307,21 +324,21 @@ export default function AnalyticsPage() {
                       style={{ width: `${seg.value}%`, backgroundColor: seg.color }}
                     />
                   </div>
-                  <p className="text-text-tertiary text-xs mt-1 text-right">{seg.count} customers</p>
+                  {seg.count !== undefined && (
+                    <p className="text-text-tertiary text-xs mt-1 text-right">
+                      {seg.count} customer{seg.count === 1 ? "" : "s"}
+                    </p>
+                  )}
                 </div>
               ))}
-              <div className="w-full pt-2 border-t border-divider mt-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-text-secondary">Total Customers</span>
-                  <span className="text-text-primary font-semibold">{totalCustomers}</span>
-                </div>
-                {kpis.data && (
-                  <div className="flex justify-between text-sm mt-1">
-                    <span className="text-text-secondary">Conversion Rate</span>
-                    <span className="text-text-primary font-semibold">{Number.isFinite(kpis.data.conversionRate) ? kpis.data.conversionRate.toFixed(2) : "0"}%</span>
+              {totalCustomers !== undefined && (
+                <div className="w-full pt-2 border-t border-divider mt-2">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-text-secondary">Customers who ordered</span>
+                    <span className="text-text-primary font-semibold">{totalCustomers}</span>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
         </div>
