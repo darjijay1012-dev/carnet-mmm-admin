@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, BookOpen, ChevronDown, ChevronLeft, FileText, Loader2, Package, Palette, PenLine } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { ColourPick } from "@/components/features/app-look/colour-pick";
 import { AppPreview } from "@/components/features/products/form/app-preview";
 import { ChoicesStep } from "@/components/features/products/form/choices-step";
 import { ColourPhotos } from "@/components/features/products/form/photos-step";
@@ -17,9 +18,11 @@ import ProductImageUpload from "@/components/shared/product-image-upload";
 import { Switch } from "@/components/shared/switch";
 import { ApiError } from "@/lib/api/client";
 import { useAdminCategories } from "@/lib/api/categories";
-import { AdminProduct, ProductDraft, useAdminProduct, useCreateProduct, useUpdateProduct } from "@/lib/api/products";
+import { useAppLook } from "@/lib/api/app-look";
+import { AdminProduct, ProductDraft, productPhoto, useAdminProduct, useCreateProduct, useUpdateProduct } from "@/lib/api/products";
 import { useCan } from "@/lib/hooks/use-can";
 import { cn } from "@/lib/utils/cn";
+import { backgroundsFor } from "@/lib/utils/read-photo";
 import {
   KINDS,
   carryStock,
@@ -113,6 +116,11 @@ export default function ProductFormPage() {
   const [plainStock, setPlainStock] = useState("");
   const [images, setImages] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
+  // Behind the photo on the colourful product page; null = the app picks.
+  const [backdrop, setBackdrop] = useState<string | null>(null);
+  const [fromPhoto, setFromPhoto] = useState<string[]>([]);
+  const look = useAppLook({ enabled: can("banners:read") });
+  const colourful = look.data?.productPage === "colour";
 
   // Numbers are edited as text so a field can be empty and decimals can be typed.
   const [priceBy, setPriceBy] = useState<PriceBy>("same");
@@ -178,6 +186,7 @@ export default function ProductFormPage() {
     // With choices saved it is settled: typing another name must not change them.
     setPickedKind(KINDS.some((k) => k.id === p.kind) ? (p.kind as KindId) : p.optionGroups?.length ? (guessKind(p.name) ?? "book") : null);
     loadChoices(p);
+    setBackdrop(p.backdrop ?? null);
     setIsActive(p.status !== "Draft");
     setIsFeatured(p.featured);
     setIsBestSeller(p.bestSeller);
@@ -209,6 +218,28 @@ export default function ProductFormPage() {
     // Either can arrive first: with the categories already loaded, waiting for
     // them alone left the category blank.
   }, [categories.data, existing.data]);
+
+  // Colours that go with the photo it has now, read once.
+  const savedPhoto = existing.data?.imageUrl;
+  useEffect(() => {
+    if (!colourful || !savedPhoto || isNew) return;
+    let here = true;
+    productPhoto(id)
+      .then(backgroundsFor)
+      .then((found) => here && setFromPhoto((now) => (now.length ? now : found)))
+      // Only suggestions: without them there are the ready colours.
+      .catch(() => {});
+    return () => {
+      here = false;
+    };
+  }, [colourful, savedPhoto, id, isNew]);
+
+  /** A new first photo: suggest its colours, and use the best unless one was chosen. */
+  const photoAdded = async (file: File) => {
+    const found = await backgroundsFor(file);
+    setFromPhoto(found);
+    if (found.length) setBackdrop((now) => now ?? found[0]);
+  };
 
   // Warn before leaving with unsaved edits.
   useEffect(() => {
@@ -408,6 +439,8 @@ export default function ProductFormPage() {
       // With several colours, the server lists the product with the first one's photos.
       images: byColour ? [] : images,
       ...(!byColour && images[0] ? { imageUrl: images[0] } : {}),
+      // Unknown to a server from before the looks, which would refuse it.
+      ...(look.data ? { backdrop } : {}),
       kind,
       optionGroups: chosen(groups).map((g) => ({
         key: g.key,
@@ -699,14 +732,29 @@ export default function ProductFormPage() {
             error={errors.photos}
           >
             {byColour ? (
-              <ColourPhotos colours={colours} onChange={setColours} onBusyChange={setUploading} disabled={!canWrite} />
+              <ColourPhotos colours={colours} onChange={setColours} onBusyChange={setUploading} onFirstPhoto={photoAdded} disabled={!canWrite} />
             ) : (
               <ProductImageUpload
                 images={images}
                 onChange={edit(setImages, "photos")}
                 onBusyChange={setUploading}
+                onFirstPhoto={photoAdded}
                 disabled={!canWrite}
               />
+            )}
+            {colourful && (
+              <div className="border-t border-divider mt-6 pt-5">
+                <p className="text-text-primary text-[15px] font-semibold">Colour behind the photo</p>
+                <p className="text-text-secondary text-[13px] mt-0.5 mb-3">On the product&apos;s page in the app.</p>
+                <ColourPick
+                  label="Colour behind the photo"
+                  value={backdrop}
+                  onChange={edit(setBackdrop)}
+                  fromPhoto={fromPhoto}
+                  auto="The app picks"
+                  disabled={!canWrite}
+                />
+              </div>
             )}
           </Step>
 
@@ -884,6 +932,7 @@ export default function ProductFormPage() {
               by={priceBy}
               base={base}
               prices={prices}
+              backdrop={colourful ? (backdrop ?? existing.data?.autoBackdrop ?? "#8FE8BF") : null}
             />
           </div>
         </aside>

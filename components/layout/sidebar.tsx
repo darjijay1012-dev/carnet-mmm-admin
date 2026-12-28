@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Home, BarChart3, ShoppingBag, Truck, RotateCcw,
   Package, Tag, Archive, Users, Star, MessageSquare,
-  CreditCard, Banknote, Ticket, Bell, ChevronDown, Image, IndianRupee, MapPin,
+  CreditCard, Banknote, Ticket, Bell, ChevronDown, IndianRupee, MapPin, Palette,
   Settings, Shield, LogOut, Megaphone, Store, Zap, KeyRound, Boxes,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -83,7 +83,7 @@ const GROUPS: NavGroup[] = [
     icon: Megaphone,
     items: [
       { href: "/coupons", label: "Coupons", icon: Ticket, requires: "coupons:read", exact: true },
-      { href: "/banners", label: "App banners", icon: Image, requires: "banners:read", exact: true },
+      { href: "/banners", label: "App look", icon: Palette, requires: "banners:read", exact: true },
       { href: "/notifications", label: "Send a message", icon: Bell, requires: "notifications:read", exact: true },
       // Can message every customer at once, so it is Super Admin only, matched
       // by requireSuperAdmin on /admin/automation/*.

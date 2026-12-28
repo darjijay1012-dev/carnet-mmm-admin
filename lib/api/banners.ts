@@ -13,16 +13,39 @@ export type BannerPlacement =
   | "offers"
   | "category_feature";
 
+/**
+ * How it is shown at the top of the home page. `picture`: artwork, as a card
+ * under the search box. `header`: the whole top in one colour, with a heading,
+ * a button and a cut-out picture. The first live banner decides which.
+ */
+export type BannerLayout = "picture" | "header";
+
+/** The colours of a header, and how its picture stands in it. */
+export interface HeaderLook {
+  background: string;
+  shape: string;
+  /** null = no star. */
+  star: string | null;
+  /** null = dark or white by itself. */
+  button: string | null;
+  picture: "cutout" | "photo";
+}
+
 export interface AdminBanner {
   id: string;
   title: string;
   subtitle?: string | null;
   tag?: string | null;
-  imageUrl: string;
+  imageUrl: string | null;
   ctaText?: string | null;
   ctaUrl?: string | null;
   placement: BannerPlacement;
   theme?: string | null;
+  /** Not sent by a backend from before headers existed. */
+  layout?: BannerLayout;
+  look?: HeaderLook | null;
+  /** At the top of the app's home page at this moment. */
+  showing?: boolean;
   active: boolean;
   /** Shown only while no campaign banner is live in the same placement. */
   isDefault?: boolean;
@@ -39,6 +62,8 @@ export interface BannerDraft {
   ctaText?: string | null;
   ctaUrl?: string | null;
   placement: BannerPlacement;
+  layout?: BannerLayout;
+  look?: HeaderLook | null;
   active?: boolean;
   isDefault?: boolean;
   startsAt?: string | null;
@@ -67,6 +92,20 @@ export function useUpdateBanner(id: string) {
   return useMutation({
     mutationFn: (patchBody: Partial<BannerDraft>) =>
       patch<AdminBanner>(`/admin/banners/${id}`, patchBody),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "banners"] }),
+  });
+}
+
+/**
+ * Puts one at the top of the home page now: a certain banner, or whichever of
+ * a layout there is (`banner` is null when there is none yet). `switchedOff`
+ * names the ones that stood in its way.
+ */
+export function useShowBanner() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (which: { id: string } | { layout: BannerLayout }) =>
+      post<{ banner: AdminBanner | null; switchedOff: string[] }>("/admin/banners/use", which),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "banners"] }),
   });
 }

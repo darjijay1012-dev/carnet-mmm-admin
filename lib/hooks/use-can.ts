@@ -61,7 +61,7 @@ export const ROUTE_ACCESS: readonly RouteAccess[] = [
   { path: "/cod", label: "Cash on delivery", requires: "cod:read" },
   { path: "/coupons", label: "Coupons", requires: "coupons:read" },
   { path: "/notifications", label: "Send a message", requires: "notifications:read" },
-  { path: "/banners", label: "App banners", requires: "banners:read" },
+  { path: "/banners", label: "App look", requires: "banners:read" },
   { path: "/zones", label: "Delivery areas", requires: "zones:read" },
   { path: "/settings", label: "Shop settings", requires: "settings:read" },
   { path: "/automation", label: "Automatic messages", requires: SUPER_ADMIN_ONLY },

@@ -101,7 +101,7 @@ function Shortcuts() {
     { icon: Plus, label: "Add a product", href: "/products/new", need: "products:write" },
     { icon: Ticket, label: "Make a coupon", href: "/coupons", need: "coupons:write" },
     { icon: Bell, label: "Send a message", href: "/notifications", need: "notifications:send" },
-    { icon: ImageIcon, label: "Change app banner", href: "/banners", need: "banners:write" },
+    { icon: ImageIcon, label: "Change app look", href: "/banners", need: "banners:write" },
   ].filter((s) => can(s.need));
   if (!all.length) return null;
   return (

@@ -20,6 +20,8 @@ interface ProductImageUploadProps {
   productId?: string;
   /** True while any upload is in flight, so the form can hold off saving. */
   onBusyChange?: (busy: boolean) => void;
+  /** The file that becomes the first photo, while it is still at hand. */
+  onFirstPhoto?: (file: File) => void;
   disabled?: boolean;
   /** Smaller, for several on one page (one per colour). */
   compact?: boolean;
@@ -42,6 +44,7 @@ export default function ProductImageUpload({
   images,
   onChange,
   onBusyChange,
+  onFirstPhoto,
   disabled = false,
   compact = false,
 }: ProductImageUploadProps) {
@@ -104,6 +107,7 @@ export default function ProductImageUpload({
     if (good.length > remaining) {
       toast.error(`Only ${remaining} more image${remaining === 1 ? "" : "s"} fit — the rest were skipped.`);
     }
+    if (totalCount === 0) onFirstPhoto?.(good[0]);
     await Promise.all(good.slice(0, remaining).map((file) => uploadOne(file)));
   };
 

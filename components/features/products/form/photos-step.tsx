@@ -12,11 +12,13 @@ interface ColourPhotosProps {
   onChange: (update: (colours: ChoiceValue[]) => ChoiceValue[]) => void;
   /** True while any photo is uploading, so the form can hold off saving. */
   onBusyChange: (busy: boolean) => void;
+  /** The first photo of the first colour: the one the product is listed with. */
+  onFirstPhoto?: (file: File) => void;
   disabled?: boolean;
 }
 
 /** A row of photos for each colour. */
-export function ColourPhotos({ colours, onChange, onBusyChange, disabled }: ColourPhotosProps) {
+export function ColourPhotos({ colours, onChange, onBusyChange, onFirstPhoto, disabled }: ColourPhotosProps) {
   const uploading = useRef(new Set<string>());
   const onBusy = useCallback(
     (colour: string, busy: boolean) => {
@@ -54,6 +56,7 @@ export function ColourPhotos({ colours, onChange, onBusyChange, disabled }: Colo
               images={c.images}
               onChange={(images) => onChange((list) => list.map((x) => (x.value === c.value ? { ...x, images } : x)))}
               onBusy={onBusy}
+              onFirstPhoto={i === 0 ? onFirstPhoto : undefined}
               disabled={disabled}
             />
           </div>
@@ -68,14 +71,16 @@ function OneColour({
   images,
   onChange,
   onBusy,
+  onFirstPhoto,
   disabled,
 }: {
   colour: string;
   images: string[];
   onChange: (images: string[]) => void;
   onBusy: (colour: string, busy: boolean) => void;
+  onFirstPhoto?: (file: File) => void;
   disabled?: boolean;
 }) {
   const report = useCallback((busy: boolean) => onBusy(colour, busy), [colour, onBusy]);
-  return <ProductImageUpload compact images={images} onChange={onChange} onBusyChange={report} disabled={disabled} />;
+  return <ProductImageUpload compact images={images} onChange={onChange} onBusyChange={report} onFirstPhoto={onFirstPhoto} disabled={disabled} />;
 }
