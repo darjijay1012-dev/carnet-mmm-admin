@@ -77,8 +77,8 @@ export function CategoryModal({ open, onClose, draft, defaultParentId, onSaved }
     if (submitting) return;
     const next: FieldErrors = {};
     if (!name.trim()) next.name = `${noun} name is required`;
-    if (isSub && !parentId) next.parentId = "Pick the parent category";
-    if (slug.trim() && !slugify(slug)) next.slug = "Slug must contain letters or numbers";
+    if (isSub && !parentId) next.parentId = "Choose which category it goes inside";
+    if (slug.trim() && !slugify(slug)) next.slug = "Use letters or numbers";
     setErrors(next);
     if (Object.keys(next).length) return;
 
@@ -146,7 +146,7 @@ export function CategoryModal({ open, onClose, draft, defaultParentId, onSaved }
       >
         {!isEdit && (
           <div>
-            <label className="block text-text-secondary text-sm font-medium mb-3">Type</label>
+            <label className="block text-text-secondary text-sm font-medium mb-3">What kind?</label>
             <div className="flex gap-4">
               {(["parent", "subcategory"] as const).map((t) => (
                 <label
@@ -171,7 +171,7 @@ export function CategoryModal({ open, onClose, draft, defaultParentId, onSaved }
                   >
                     {type === t && <div className="w-2 h-2 rounded-full bg-accent" />}
                   </div>
-                  <span className="text-sm font-medium">{t === "parent" ? "Parent Category" : "Subcategory"}</span>
+                  <span className="text-sm font-medium">{t === "parent" ? "A main category" : "Inside another one"}</span>
                 </label>
               ))}
             </div>
@@ -181,7 +181,7 @@ export function CategoryModal({ open, onClose, draft, defaultParentId, onSaved }
         {isSub && (
           <div>
             <label htmlFor="category-parent" className="block text-text-secondary text-sm font-medium mb-2">
-              Parent Category <span className="text-error">*</span>
+              Inside which one? <span className="text-error">*</span>
             </label>
             <select
               id="category-parent"
@@ -194,7 +194,7 @@ export function CategoryModal({ open, onClose, draft, defaultParentId, onSaved }
               className={`${inputCls(!!errors.parentId)} disabled:opacity-60`}
             >
               <option value="">
-                {categories.isLoading ? "Loading categories…" : "Select parent category"}
+                {categories.isLoading ? "Loading categories…" : "Choose a category"}
               </option>
               {(categories.data ?? []).map((c: AdminCategory) => (
                 <option key={c.id} value={c.id}>
@@ -228,7 +228,7 @@ export function CategoryModal({ open, onClose, draft, defaultParentId, onSaved }
 
         <div>
           <label htmlFor="category-slug" className="block text-text-secondary text-sm font-medium mb-2">
-            URL Slug <span className="text-text-tertiary font-normal">(optional)</span>
+            Web address <span className="text-text-tertiary font-normal">(optional)</span>
           </label>
           <input
             id="category-slug"
@@ -239,7 +239,7 @@ export function CategoryModal({ open, onClose, draft, defaultParentId, onSaved }
               setSlug(e.target.value);
               setErrors((p) => ({ ...p, slug: undefined }));
             }}
-            placeholder={isEdit ? "Keep the current slug" : "Generated from the name"}
+            placeholder={isEdit ? "Leave it as it is" : "Made from the name by itself"}
             className={inputCls(!!errors.slug)}
           />
           {errors.slug ? (
@@ -255,10 +255,10 @@ export function CategoryModal({ open, onClose, draft, defaultParentId, onSaved }
         {!isSub && (
           <div className="flex items-center justify-between pt-2 border-t border-divider">
             <div>
-              <p className="text-text-primary text-sm font-medium">Active</p>
-              <p className="text-text-tertiary text-xs mt-0.5">Visible on the customer app</p>
+              <p className="text-text-primary text-sm font-medium">Show it in the app</p>
+              <p className="text-text-tertiary text-xs mt-0.5">Turn off to hide it from customers</p>
             </div>
-            <Switch checked={active} onChange={setActive} label="Active" />
+            <Switch checked={active} onChange={setActive} label="Show it in the app" />
           </div>
         )}
       </form>

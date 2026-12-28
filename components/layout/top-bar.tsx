@@ -16,10 +16,12 @@ import {
   LogOut,
   KeyRound,
   FilePlus2,
+  FlaskConical,
+  Menu,
+  Search,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
-import { SearchInput } from "@/components/shared/search-input";
 import { useAdminMe, useLogoutAdmin } from "@/lib/api/auth";
 import { useCan } from "@/lib/hooks/use-can";
 import {
@@ -34,53 +36,40 @@ import {
 import { NewBillModal } from "@/components/features/bulk-orders/new-bill-modal";
 
 import { ChangePasswordModal } from "./change-password-modal";
-import { TestModeButton } from "./test-mode";
+import { TestModeModal } from "./test-mode";
 
-const PAGE_TITLES: Record<string, string> = {
-  "/dashboard": "Good morning, Murtuza 👋",
-  "/analytics": "Revenue Analytics",
-  "/orders": "All Orders",
-  "/bulk-orders": "Bulk Orders",
-  "/delivery": "Delivery Tracking",
-  "/returns": "Returns & Refunds",
-  "/products": "Products",
-  "/products/new": "Add New Product",
-  "/categories": "Categories",
-  "/inventory": "Inventory",
-  "/customers": "Customer List",
-  "/reviews": "Feedback & Reviews",
-  "/inbox": "Inbox & Queries",
-  "/payments": "Payments & Transactions",
-  "/cod": "COD Management",
-  "/coupons": "Coupons",
-  "/notifications": "Push Notifications",
-  "/banners": "Banners & Offers",
-  "/zones": "Delivery Zones",
-  "/settings": "Store Settings",
-  "/admin-users": "Admin Users",
+/** What each page is called, and in a few words what it is for. */
+const PAGES: Record<string, [title: string, about: string]> = {
+  "/analytics": ["Sales report", "How much you sold, and what sells best"],
+  "/orders": ["Orders", "Confirm, pack and send what customers bought"],
+  "/bulk-orders": ["Bulk orders & bills", "Large orders, and bills you make yourself"],
+  "/delivery": ["Parcels", "Where each parcel is"],
+  "/returns": ["Returns", "Items customers want to send back"],
+  "/products": ["Products", "Everything you sell in the app"],
+  "/products/new": ["Add a product", ""],
+  "/categories": ["Categories", "The shelves of your shop in the app"],
+  "/inventory": ["Stock", "How many of each item you have"],
+  "/customers": ["Customers", "Everyone who has an account"],
+  "/reviews": ["Reviews", "What buyers say about your products"],
+  "/inbox": ["Customer messages", "Questions from customers"],
+  "/payments": ["Payments", "Money paid for orders"],
+  "/cod": ["Cash on delivery", "Cash to collect, and cash you have"],
+  "/coupons": ["Coupons", "Codes that give a discount"],
+  "/notifications": ["Send a message", "It pops up on customers' phones"],
+  "/banners": ["App banners", "The big pictures on the app's home page"],
+  "/automation": ["Automatic messages", "Sent by themselves, without you doing anything"],
+  "/zones": ["Delivery areas", "Where you deliver and what it costs"],
+  "/settings": ["Shop settings", "Your shop's details, payments, delivery and tax"],
+  "/admin-users": ["Staff logins", "Who can use this admin, and what they may do"],
 };
 
-const PAGE_SUBTITLES: Record<string, string> = {
-  "/analytics": "Performance overview for Carnet MMM",
-  "/orders": "Manage and track every order",
-  "/bulk-orders": "Bulk requests from the app and bills you create: price, invoice, send and record payment",
-  "/delivery": "Live status of dispatched and in-transit orders",
-  "/returns": "Return requests and refunds",
-  "/products": "Your full product catalogue",
-  "/categories": "Organise your catalogue",
-  "/inventory": "Real-time stock levels across all SKUs",
-  "/customers": "Everyone who shops with Carnet MMM",
-  "/reviews": "Reviews and ratings from verified buyers",
-  "/inbox": "Customer queries and support messages",
-  "/payments": "All payment transactions and settlements",
-  "/cod": "Cash on delivery orders and collection status",
-  "/coupons": "Discount codes and promotional offers",
-  "/notifications": "Push alerts to customer app users",
-  "/banners": "Homepage and category banners",
-  "/zones": "Delivery zones, charges and availability",
-  "/settings": "Store configuration and preferences",
-  "/admin-users": "Manage admin access and permissions",
-};
+/** "Good evening, Murtuza": by the clock and by who is signed in. */
+function greeting(name: string | undefined): string {
+  const h = new Date().getHours();
+  const time = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  const first = name?.trim().split(/\s+/)[0];
+  return first && !/^(super|admin)$/i.test(first) ? `${time}, ${first}` : time;
+}
 
 /** "Sunday, 17 May 2026" — computed client-side so it's always today. */
 function useLiveDateLabel() {
@@ -167,8 +156,7 @@ function NotificationBell() {
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label="Notifications"
-        className="relative flex items-center justify-center rounded-input transition-colors"
-        style={{ width: 40, height: 40, backgroundColor: "#EEEDF0", color: "#1A1A2E" }}
+        className="relative w-11 h-11 flex items-center justify-center rounded-input bg-surface-variant text-text-primary"
       >
         <Bell className="w-[18px] h-[18px]" />
         {unreadCount > 0 && (
@@ -179,7 +167,7 @@ function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-[360px] bg-surface rounded-modal shadow-lg border border-divider z-50 overflow-hidden">
+        <div className="absolute right-0 mt-2 w-[min(360px,calc(100vw-24px))] bg-surface rounded-modal shadow-lg border border-divider z-50 overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-divider">
             <p className="text-text-primary font-semibold text-sm">Notifications</p>
             {unreadCount > 0 && (
@@ -233,7 +221,7 @@ function NotificationBell() {
                       {item.message && (
                         <p className="text-text-secondary text-xs mt-0.5 leading-snug">{item.message}</p>
                       )}
-                      <p className="text-text-tertiary text-[11px] mt-1">{timeAgo(item.createdAt)}</p>
+                      <p className="text-text-tertiary text-xs mt-1">{timeAgo(item.createdAt)}</p>
                     </div>
                   </button>
                 );
@@ -247,7 +235,7 @@ function NotificationBell() {
               onClick={() => setOpen(false)}
               className="block px-4 py-2.5 text-center text-xs font-medium text-accent-dark hover:bg-surface-variant border-t border-divider"
             >
-              View push notification history →
+              See messages you sent →
             </Link>
           )}
         </div>
@@ -256,7 +244,37 @@ function NotificationBell() {
   );
 }
 
-/** "Generate new bill": bulk bill for an existing or new customer. */
+/** Finds an order by its number, or by the customer's name, phone or town. */
+function OrderSearch() {
+  const router = useRouter();
+  const { can } = useCan();
+  const [text, setText] = useState("");
+  if (!can("orders:read")) return null;
+  return (
+    <form
+      role="search"
+      className="relative hidden md:block w-52 xl:w-[280px]"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        router.push(`/orders?search=${encodeURIComponent(text.trim())}`);
+        setText("");
+      }}
+    >
+      <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary w-4 h-4 pointer-events-none" />
+      <input
+        type="search"
+        aria-label="Find an order"
+        placeholder="Find an order or customer"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        className="bg-surface-variant border border-divider rounded-input h-11 pl-9 pr-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full"
+      />
+    </form>
+  );
+}
+
+/** Makes a bill for an existing or new customer. */
 function NewBillButton() {
   const { can } = useCan();
   const [open, setOpen] = useState(false);
@@ -265,9 +283,10 @@ function NewBillButton() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 bg-primary text-white font-medium text-sm rounded-button h-10 px-4 hover:opacity-90 transition-opacity whitespace-nowrap"
+        aria-label="Make a bill"
+        className="inline-flex items-center justify-center gap-1.5 bg-primary text-white font-medium text-sm rounded-button h-11 min-w-11 px-3 sm:px-4 hover:opacity-90 transition-opacity whitespace-nowrap"
       >
-        <FilePlus2 className="w-4 h-4" /> Generate new bill
+        <FilePlus2 className="w-4 h-4" /> <span className="hidden sm:inline">Make a bill</span>
       </button>
       <NewBillModal open={open} onClose={() => setOpen(false)} />
     </>
@@ -282,6 +301,7 @@ function ProfileMenu() {
   const { can } = useCan();
   const logout = useLogoutAdmin();
   const [pwOpen, setPwOpen] = useState(false);
+  const [testOpen, setTestOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -314,7 +334,7 @@ function ProfileMenu() {
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label="Account menu"
-        className="w-10 h-10 bg-primary rounded-full flex items-center justify-center flex-shrink-0 hover:ring-2 hover:ring-accent/40 transition-all"
+        className="w-11 h-11 bg-primary rounded-full flex items-center justify-center flex-shrink-0 hover:ring-2 hover:ring-accent/40 transition-all"
       >
         <span className="text-white font-semibold text-xs">{me?.initials ?? "—"}</span>
       </button>
@@ -334,7 +354,7 @@ function ProfileMenu() {
               onClick={() => setOpen(false)}
               className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-text-secondary hover:bg-surface-variant transition-colors"
             >
-              <Settings className="w-4 h-4" /> Store Settings
+              <Settings className="w-4 h-4" /> Shop settings
             </Link>
           )}
           <button
@@ -346,6 +366,17 @@ function ProfileMenu() {
           >
             <KeyRound className="w-4 h-4" /> Change password
           </button>
+          {can("settings:read") && (
+            <button
+              onClick={() => {
+                setOpen(false);
+                setTestOpen(true);
+              }}
+              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-text-secondary hover:bg-surface-variant transition-colors"
+            >
+              <FlaskConical className="w-4 h-4" /> Test mode (for the developer)
+            </button>
+          )}
           <button
             onClick={onLogout}
             disabled={logout.isPending}
@@ -356,45 +387,45 @@ function ProfileMenu() {
         </div>
       )}
       <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
+      <TestModeModal open={testOpen} onClose={() => setTestOpen(false)} />
     </div>
   );
 }
 
-export function TopBar() {
+export function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const pathname = usePathname();
   const liveDate = useLiveDateLabel();
+  const { data: me } = useAdminMe();
 
-  const getTitle = () => {
-    if (pathname.startsWith("/orders/")) return "Order Detail";
-    if (pathname.startsWith("/bulk-orders/")) return "Bulk Request";
-    if (pathname.startsWith("/products/") && pathname !== "/products/new") return "Edit Product";
-    return PAGE_TITLES[pathname] ?? "Admin Panel";
-  };
-
-  const getSubtitle = () => {
-    if (pathname === "/dashboard") {
-      return liveDate ? `${liveDate} — Here's what's happening today.` : "";
-    }
-    if (pathname.startsWith("/orders/")) return "Order details and timeline";
-    if (pathname.startsWith("/bulk-orders/")) return "Quote, GST invoice, sending and payment for one customer";
-    return PAGE_SUBTITLES[pathname] ?? "";
-  };
-
-  const title = getTitle();
-  const subtitle = getSubtitle();
+  const [title, about] =
+    pathname === "/dashboard"
+      ? // The date is worked out in the browser; the greeting waits with it.
+        [liveDate ? greeting(me?.name) : "Home", liveDate]
+      : pathname.startsWith("/orders/")
+        ? ["Order", ""]
+        : pathname.startsWith("/bulk-orders/")
+          ? ["Bulk order", ""]
+          : pathname.startsWith("/products/") && pathname !== "/products/new"
+            ? ["Edit product", ""]
+            : (PAGES[pathname] ?? ["Shop admin", ""]);
 
   return (
-    <header className="bg-surface border-b border-divider h-16 px-6 flex items-center justify-between flex-shrink-0">
+    <header className="bg-surface border-b border-divider h-16 px-3 lg:px-6 flex items-center gap-3 flex-shrink-0">
+      <button
+        type="button"
+        onClick={onOpenMenu}
+        aria-label="Open the menu"
+        className="lg:hidden w-11 h-11 -mr-1 flex items-center justify-center rounded-input text-text-primary hover:bg-surface-variant flex-shrink-0"
+      >
+        <Menu className="w-6 h-6" />
+      </button>
       <div className="flex-1 min-w-0">
-        <div className="text-text-primary font-semibold" style={{ fontSize: 20, lineHeight: 1.2 }}>{title}</div>
-        {subtitle && (
-          <div className="text-text-secondary mt-0.5" style={{ fontSize: 12 }}>{subtitle}</div>
-        )}
+        <div className="text-text-primary font-semibold text-lg lg:text-xl leading-tight truncate">{title}</div>
+        {about && <div className="text-text-secondary text-xs mt-0.5 truncate hidden sm:block">{about}</div>}
       </div>
-      <div className="flex items-center gap-3 flex-shrink-0">
-        <SearchInput placeholder="Search orders, customers..." width="w-[280px]" />
+      <div className="flex items-center gap-2 lg:gap-3 flex-shrink-0">
+        <OrderSearch />
         <NewBillButton />
-        <TestModeButton />
         <NotificationBell />
         <ProfileMenu />
       </div>

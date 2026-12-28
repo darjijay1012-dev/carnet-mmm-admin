@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { AlertTriangle } from "lucide-react";
 import { ModalWrapper } from "./modal-wrapper";
 
 interface ConfirmDeleteModalProps {
@@ -10,64 +8,45 @@ interface ConfirmDeleteModalProps {
   onConfirm: () => void;
   itemName: string;
   itemType?: string;
+  /** A gentler way out, when there is one. */
+  hint?: string;
 }
 
-export function ConfirmDeleteModal({ open, onClose, onConfirm, itemName, itemType = "item" }: ConfirmDeleteModalProps) {
-  const [typedName, setTypedName] = useState("");
-  const canDelete = typedName === itemName;
-
-  const handleConfirm = () => {
-    if (canDelete) {
-      onConfirm();
-      onClose();
-      setTypedName("");
-    }
-  };
-
+/** Asks once before something is gone for good. */
+export function ConfirmDeleteModal({ open, onClose, onConfirm, itemName, itemType = "item", hint }: ConfirmDeleteModalProps) {
   return (
     <ModalWrapper
       open={open}
-      onClose={() => { onClose(); setTypedName(""); }}
-      title={`Delete ${itemType}?`}
+      onClose={onClose}
+      title={`Delete this ${itemType}?`}
       width="max-w-sm"
       footer={
         <>
           <button
-            onClick={() => { onClose(); setTypedName(""); }}
-            className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant transition-colors"
+            type="button"
+            onClick={onClose}
+            className="border border-divider text-text-primary font-medium text-sm rounded-button h-11 px-5 hover:bg-surface-variant transition-colors"
           >
-            Cancel
+            Keep it
           </button>
           <button
-            onClick={handleConfirm}
-            disabled={!canDelete}
-            className="bg-error hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-button h-11 px-4 transition-colors"
+            type="button"
+            onClick={() => {
+              onConfirm();
+              onClose();
+            }}
+            className="bg-error hover:bg-red-700 text-white font-semibold text-sm rounded-button h-11 px-5 transition-colors"
           >
-            Delete Permanently
+            Yes, delete
           </button>
         </>
       }
     >
-      <div className="flex flex-col items-center text-center gap-4">
-        <div className="w-12 h-12 bg-error-surface rounded-full flex items-center justify-center">
-          <AlertTriangle className="w-6 h-6 text-error" />
-        </div>
-        <p className="text-text-secondary text-sm">
-          This will permanently delete <strong className="text-text-primary">&quot;{itemName}&quot;</strong> and cannot be undone.
-        </p>
-        <div className="w-full text-left">
-          <label className="text-text-secondary text-xs font-medium mb-1 block">
-            Type <strong>{itemName}</strong> to confirm
-          </label>
-          <input
-            type="text"
-            value={typedName}
-            onChange={(e) => setTypedName(e.target.value)}
-            placeholder={itemName}
-            className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-error w-full font-normal"
-          />
-        </div>
-      </div>
+      <p className="text-text-primary text-[15px] leading-relaxed">
+        <strong>{itemName}</strong>
+        {" will be deleted for good. You can't get it back."}
+      </p>
+      {hint && <p className="text-text-secondary text-sm mt-3">{hint}</p>}
     </ModalWrapper>
   );
 }

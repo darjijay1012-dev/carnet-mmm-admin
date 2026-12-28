@@ -26,12 +26,12 @@ const COUPON_COLORS = [
 
 function statusChip(s: CouponStatus) {
   return s === "active"
-    ? "Active"
+    ? "Can be used"
     : s === "inactive"
-    ? "Paused"
+    ? "Off"
     : s === "expired"
-    ? "Expired"
-    : "Scheduled";
+    ? "Ended"
+    : "Starts later";
 }
 
 function CouponCard({
@@ -49,9 +49,9 @@ function CouponCard({
   const onToggle = async () => {
     try {
       await toggle.mutateAsync({ id: coupon.id, active: !coupon.active });
-      toast.success(`${coupon.code} ${!coupon.active ? "activated" : "paused"}`);
+      toast.success(`${coupon.code}: ${!coupon.active ? "on" : "off"}`);
     } catch (err) {
-      toast.error((err as Error).message || "Failed to toggle");
+      toast.error((err as Error).message || "Couldn't save. Try again.");
     }
   };
 
@@ -70,7 +70,7 @@ function CouponCard({
       >
         <div className="flex items-center justify-between mb-2">
           <span className="px-2 py-1 bg-white/20 rounded-pill text-[10px] font-medium tracking-wider">
-            {coupon.type.toUpperCase()}
+            {coupon.type === "percentage" ? "% off" : coupon.type === "flat" ? "₹ off" : "Free delivery"}
           </span>
           <Switch checked={coupon.active} onChange={() => onToggle()} disabled={toggle.isPending} label="Coupon active" tone="onDark" />
         </div>
@@ -78,28 +78,28 @@ function CouponCard({
         <p className="text-xs text-white/80 mt-1 line-clamp-1">{coupon.title}</p>
       </div>
       <div className="p-4 space-y-2">
-        <div className="flex items-center justify-between text-xs">
+        <div className="flex items-center justify-between text-sm">
           <span className="text-text-tertiary">Discount</span>
           <span className="text-text-primary font-semibold">
             {coupon.type === "percentage"
               ? `${coupon.value}%`
               : coupon.type === "flat"
               ? formatINR(coupon.value)
-              : "Free Ship"}
+              : "Free delivery"}
           </span>
         </div>
         {coupon.minOrderValue != null && (
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-text-tertiary">Min order</span>
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-text-tertiary">On orders from</span>
             <span className="text-text-secondary">{formatINR(coupon.minOrderValue)}</span>
           </div>
         )}
         {usagePct != null && (
           <div>
             <div className="flex items-center justify-between text-xs mb-1">
-              <span className="text-text-tertiary">Usage</span>
+              <span className="text-text-tertiary">Used</span>
               <span className="text-text-secondary">
-                {coupon.usedCount}/{coupon.usageLimit}
+                {coupon.usedCount} of {coupon.usageLimit}
               </span>
             </div>
             <div className="h-1.5 bg-surface-variant rounded-pill overflow-hidden">
@@ -111,28 +111,32 @@ function CouponCard({
           </div>
         )}
         {coupon.expiresAt && (
-          <p className="text-[11px] text-text-tertiary">
-            {coupon.status === "expired" ? "Expired" : "Expires"} {formatDate(coupon.expiresAt)}
+          <p className="text-xs text-text-tertiary">
+            {coupon.status === "expired" ? "Ended" : "Until"} {formatDate(coupon.expiresAt)}
           </p>
         )}
         {coupon.status === "expired" && coupon.purgesAt && (
-          <p className="text-[11px] text-error">
-            Hidden from customers · deleted automatically on {formatDate(coupon.purgesAt)}. Extend the
-            expiry date and switch it on to bring it back.
+          <p className="text-xs text-error">
+            Customers can&apos;t use it. It is deleted on {formatDate(coupon.purgesAt)}. To use it again,
+            give it a new end date and turn it on.
           </p>
         )}
         <div className="flex items-center justify-between pt-2 border-t border-divider">
           <StatusChip status={statusChip(coupon.status)} />
           <div className="flex gap-1">
             <button
+              type="button"
               onClick={onEdit}
-              className="p-1.5 text-text-tertiary hover:text-primary"
+              className="h-11 px-3 inline-flex items-center gap-1.5 rounded-button text-sm font-medium text-text-primary hover:bg-surface-variant"
             >
-              <Edit className="w-4 h-4" />
+              <Edit className="w-4 h-4" /> Change
             </button>
             <button
+              type="button"
               onClick={onDelete}
-              className="p-1.5 text-text-tertiary hover:text-error"
+              aria-label={`Delete ${coupon.code}`}
+              title="Delete"
+              className="w-11 h-11 inline-flex items-center justify-center rounded-button text-error hover:bg-error-surface"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -161,27 +165,27 @@ export default function CouponsPage() {
       toast.success(`Deleted ${toDelete.code}`);
       setToDelete(null);
     } catch (err) {
-      toast.error((err as Error).message || "Delete failed");
+      toast.error((err as Error).message || "Couldn't delete it");
     }
   };
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-4 -mt-2">
-        <div className="flex gap-1.5">
+      <div className="flex flex-wrap-reverse items-center justify-between gap-3 mb-4">
+        <div className="flex flex-wrap gap-1.5">
           {([
             { v: "all", l: "All" },
-            { v: "active", l: "Active" },
-            { v: "inactive", l: "Paused" },
-            { v: "expired", l: "Expired" },
-            { v: "scheduled", l: "Scheduled" },
+            { v: "active", l: "Can be used" },
+            { v: "inactive", l: "Off" },
+            { v: "expired", l: "Ended" },
+            { v: "scheduled", l: "Starts later" },
           ] as { v: "all" | CouponStatus; l: string }[]).map((t) => {
             const active = filter === t.v;
             return (
               <button
                 key={t.v}
                 onClick={() => setFilter(t.v)}
-                className={`px-3 py-1.5 rounded-pill text-xs font-medium transition-colors ${
+                className={`h-11 px-4 rounded-pill text-sm font-medium transition-colors ${
                   active ? "bg-primary text-white" : "bg-surface text-text-primary border border-divider"
                 }`}
               >
@@ -195,10 +199,10 @@ export default function CouponsPage() {
             setEditing(null);
             setModalOpen(true);
           }}
-          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 transition-colors flex items-center gap-2"
+          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 transition-colors flex items-center gap-2"
         >
           <Plus className="w-3.5 h-3.5" />
-          Create Coupon
+          Make a coupon
         </button>
       </div>
 
@@ -210,7 +214,7 @@ export default function CouponsPage() {
         <div className="bg-surface rounded-card shadow-card p-12">
           <EmptyState
             title="No coupons yet"
-            description="Create your first discount code to surface in the customer app."
+            description="A code that gives customers a discount."
           />
         </div>
       ) : (

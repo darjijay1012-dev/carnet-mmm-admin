@@ -21,10 +21,10 @@ import { formatDate } from "@/lib/utils/date";
 function statusLabel(s: PaymentStatus): string {
   return {
     captured: "Captured",
-    authorized: "Pending",
+    authorized: "Awaiting payment",
     failed: "Failed",
     refunded: "Refunded",
-    pending: "Pending",
+    pending: "Awaiting payment",
   }[s];
 }
 
@@ -58,9 +58,9 @@ export default function PaymentsPage() {
     setExporting(true);
     try {
       await exportPayments(filters);
-      toast.success("Export downloaded");
+      toast.success("Downloaded");
     } catch (err) {
-      toast.error((err as Error).message || "Export failed");
+      toast.error((err as Error).message || "Couldn't download");
     } finally {
       setExporting(false);
     }
@@ -83,9 +83,9 @@ export default function PaymentsPage() {
     },
     {
       accessorKey: "method",
-      header: "Method",
+      header: "Paid by",
       cell: ({ row }) => (
-        <span className="text-text-secondary text-sm">{row.original.method}</span>
+        <span className="text-text-secondary text-sm">{row.original.method === "COD" ? "Cash on delivery" : row.original.method}</span>
       ),
     },
     {
@@ -104,7 +104,7 @@ export default function PaymentsPage() {
     },
     {
       accessorKey: "razorpayPaymentId",
-      header: "Razorpay ID",
+      header: "Payment number",
       cell: ({ row }) =>
         row.original.razorpayPaymentId ? (
           <a
@@ -142,7 +142,7 @@ export default function PaymentsPage() {
     <div>
       <div className="bg-surface rounded-card shadow-card p-3 mb-4 flex items-center gap-3 flex-wrap">
         <SearchInput
-          placeholder="Search by Razorpay ID, order, customer…"
+          placeholder="Search by order, customer or payment number"
           value={search}
           onChange={(v) => {
             setSearch(v);
@@ -156,13 +156,13 @@ export default function PaymentsPage() {
             setStatus(e.target.value as PaymentStatus | "all");
             setPage(1);
           }}
-          className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
+          className="bg-surface border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
         >
-          <option value="all">All Status</option>
-          <option value="captured">Captured</option>
-          <option value="pending">Pending</option>
+          <option value="all">All payments</option>
+          <option value="captured">Paid</option>
+          <option value="pending">Not paid yet</option>
           <option value="failed">Failed</option>
-          <option value="refunded">Refunded</option>
+          <option value="refunded">Paid back</option>
         </select>
         <select
           value={method}
@@ -170,16 +170,16 @@ export default function PaymentsPage() {
             setMethod(e.target.value as PaymentMethod | "all");
             setPage(1);
           }}
-          className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
+          className="bg-surface border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
         >
-          <option value="all">All Methods</option>
+          <option value="all">Any way of paying</option>
           <option value="UPI">UPI</option>
           <option value="Card">Card</option>
           <option value="Netbanking">Netbanking</option>
           <option value="Wallet">Wallet</option>
           <option value="EMI">EMI</option>
           <option value="Pay Later">Pay Later</option>
-          <option value="COD">COD</option>
+          <option value="COD">Cash on delivery</option>
         </select>
         <div className="flex items-center gap-2 bg-surface-variant rounded-input px-3 h-9 text-xs text-text-secondary">
           <input
@@ -209,10 +209,10 @@ export default function PaymentsPage() {
         <button
           onClick={handleExport}
           disabled={exporting}
-          className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-4 hover:bg-surface-variant flex items-center gap-2 disabled:opacity-50"
+          className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant flex items-center gap-2 disabled:opacity-50"
         >
           <Download className="w-3.5 h-3.5" />
-          {exporting ? "Exporting…" : "Export"}
+          {exporting ? "Downloading…" : "Download"}
         </button>
       </div>
 
@@ -230,8 +230,7 @@ export default function PaymentsPage() {
               onRetry={() => refetch()}
               columns={columns}
               data={rows}
-              emptyTitle="No transactions"
-              emptyDescription="Try a different filter range"
+              emptyTitle="No payments found"
             />
             {meta && (meta.totalPages ?? 1) > 1 && (
               <div className="flex items-center justify-between px-4 py-3 border-t border-divider">

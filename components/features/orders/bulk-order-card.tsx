@@ -13,7 +13,7 @@ export function BulkBadge({ size = "sm" }: { size?: "sm" | "md" }) {
       title="Bulk order with online checkout"
       className={
         size === "md"
-          ? "text-[11px] font-bold px-2 py-0.5 rounded-pill bg-primary text-white"
+          ? "text-xs font-bold px-2 py-0.5 rounded-pill bg-primary text-white"
           : "ml-1.5 align-middle text-[10px] font-bold px-1.5 py-0.5 rounded-pill bg-primary text-white"
       }
     >

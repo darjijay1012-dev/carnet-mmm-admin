@@ -32,9 +32,9 @@ function BlockButton({ customer }: { customer: AdminCustomer }) {
   const onClick = async () => {
     try {
       await toggle.mutateAsync({ id: customer.id, block: !blocked });
-      toast.success(`${customer.name} ${blocked ? "unblocked" : "blocked"}`);
+      toast.success(blocked ? `${customer.name} can order again` : `${customer.name} can't order any more`);
     } catch (err) {
-      toast.error((err as Error).message || "Action failed");
+      toast.error((err as Error).message || "Couldn't save. Try again.");
     }
   };
 
@@ -42,14 +42,13 @@ function BlockButton({ customer }: { customer: AdminCustomer }) {
     <button
       onClick={onClick}
       disabled={toggle.isPending}
-      className={`p-1.5 rounded transition-colors ${
-        blocked
-          ? "text-success hover:bg-success-surface"
-          : "text-text-tertiary hover:text-error hover:bg-error-surface"
+      className={`h-11 px-3 inline-flex items-center gap-1.5 rounded-button text-sm font-medium transition-colors ${
+        blocked ? "text-success hover:bg-success-surface" : "text-text-secondary hover:text-error hover:bg-error-surface"
       } disabled:opacity-50`}
-      title={blocked ? "Unblock customer" : "Block customer"}
+      title={blocked ? "Let them order again" : "Stop them from ordering"}
     >
       {blocked ? <CheckCircle className="w-4 h-4" /> : <Ban className="w-4 h-4" />}
+      {blocked ? "Unblock" : "Block"}
     </button>
   );
 }
@@ -76,9 +75,9 @@ export default function CustomersPage() {
     setExporting(true);
     try {
       await exportCustomers(filters);
-      toast.success("Export downloaded");
+      toast.success("Downloaded");
     } catch (err) {
-      toast.error((err as Error).message || "Export failed");
+      toast.error((err as Error).message || "Couldn't download");
     } finally {
       setExporting(false);
     }
@@ -112,7 +111,7 @@ export default function CustomersPage() {
     },
     {
       accessorKey: "city",
-      header: "City",
+      header: "Town",
       cell: ({ row }) => <span className="text-text-secondary text-sm">{row.original.city}</span>,
     },
     {
@@ -124,7 +123,7 @@ export default function CustomersPage() {
     },
     {
       accessorKey: "lifetimeValue",
-      header: "Total Spent",
+      header: "Bought for",
       cell: ({ row }) => (
         <span className="text-text-primary font-semibold text-sm">
           {formatINR(row.original.lifetimeValue)}
@@ -150,7 +149,7 @@ export default function CustomersPage() {
     },
     {
       id: "actions",
-      header: "Actions",
+      header: "",
       enableSorting: false,
       cell: ({ row }) => (
         <div className="flex items-center gap-1">
@@ -162,20 +161,20 @@ export default function CustomersPage() {
 
   return (
     <div>
-      <div className="grid grid-cols-3 gap-4 mb-5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
         {[
           {
-            label: "Total Customers",
+            label: "Customers",
             value: meta?.total != null ? String(meta.total) : String(totalCustomers),
             icon: Users,
           },
           {
-            label: "Active (this page)",
+            label: "Can order (on this page)",
             value: String(rows.length - blockedCount),
             icon: UserCheck,
           },
           {
-            label: "Blocked (this page)",
+            label: "Blocked (on this page)",
             value: String(blockedCount),
             icon: UserX,
           },
@@ -192,15 +191,15 @@ export default function CustomersPage() {
         ))}
       </div>
 
-      <div className="bg-surface rounded-card shadow-card p-3 mb-4 flex items-center gap-3">
+      <div className="bg-surface rounded-card shadow-card p-3 mb-4 flex flex-wrap items-center gap-3">
         <SearchInput
-          placeholder="Search by name, phone, email, city…"
+          placeholder="Search by name, phone or email"
           value={search}
           onChange={(v) => {
             setSearch(v);
             setPage(1);
           }}
-          width="flex-1"
+          width="flex-1 min-w-[220px]"
         />
         <input
           value={cityFilter}
@@ -208,8 +207,8 @@ export default function CustomersPage() {
             setCityFilter(e.target.value);
             setPage(1);
           }}
-          placeholder="Filter by city"
-          className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-40"
+          placeholder="Town"
+          className="bg-surface border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary w-32 flex-1 sm:flex-none"
         />
         <select
           value={status}
@@ -217,19 +216,19 @@ export default function CustomersPage() {
             setStatus(e.target.value as typeof status);
             setPage(1);
           }}
-          className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
+          className="bg-surface border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
         >
-          <option value="all">All Status</option>
-          <option value="active">Active</option>
+          <option value="all">All customers</option>
+          <option value="active">Can order</option>
           <option value="blocked">Blocked</option>
         </select>
         <button
           onClick={handleExport}
           disabled={exporting}
-          className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
+          className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
         >
           <Download className="w-3.5 h-3.5" />
-          {exporting ? "Exporting…" : "Export"}
+          {exporting ? "Downloading…" : "Download"}
         </button>
       </div>
 
@@ -248,7 +247,7 @@ export default function CustomersPage() {
               columns={columns}
               data={rows}
               emptyTitle="No customers found"
-              emptyDescription="Try adjusting your search or filters"
+              emptyDescription="Try fewer letters."
             />
             {meta && (meta.totalPages ?? 1) > 1 && (
               <div className="flex items-center justify-between px-4 py-3 border-t border-divider">

@@ -40,9 +40,9 @@ function StarRating({ rating, size = 14 }: { rating: number; size?: number }) {
 
 function statusLabel(s: ReviewStatus) {
   return {
-    pending: "Pending",
-    approved: "Approved",
-    rejected: "Rejected",
+    pending: "Waiting for you",
+    approved: "Shown in the app",
+    rejected: "Hidden",
     flagged: "Flagged",
   }[s];
 }
@@ -58,7 +58,7 @@ function ReviewActions({ review }: { review: AdminReview }) {
       await fn();
       toast.success(msg);
     } catch (err) {
-      toast.error((err as Error).message || "Action failed");
+      toast.error((err as Error).message || "Couldn't save. Try again.");
     }
   };
 
@@ -66,29 +66,29 @@ function ReviewActions({ review }: { review: AdminReview }) {
     <div className="flex items-center gap-2">
       {review.status !== "approved" && (
         <button
-          onClick={() => run(() => approve.mutateAsync(review.id), "Review approved")}
+          onClick={() => run(() => approve.mutateAsync(review.id), "The review is shown in the app")}
           disabled={busy}
-          className="bg-success/10 text-success font-medium text-xs rounded-button h-8 px-3 hover:bg-success/20 flex items-center gap-1 disabled:opacity-50"
+          className="bg-success/10 text-success font-medium text-sm rounded-button h-11 px-4 hover:bg-success/20 flex items-center gap-1 disabled:opacity-50"
         >
-          <ThumbsUp className="w-3.5 h-3.5" /> Approve
+          <ThumbsUp className="w-3.5 h-3.5" /> Show
         </button>
       )}
       {review.status !== "rejected" && (
         <button
-          onClick={() => run(() => reject.mutateAsync(review.id), "Review rejected")}
+          onClick={() => run(() => reject.mutateAsync(review.id), "The review is hidden")}
           disabled={busy}
-          className="bg-error/10 text-error font-medium text-xs rounded-button h-8 px-3 hover:bg-error/20 flex items-center gap-1 disabled:opacity-50"
+          className="bg-error/10 text-error font-medium text-sm rounded-button h-11 px-4 hover:bg-error/20 flex items-center gap-1 disabled:opacity-50"
         >
-          <ThumbsDown className="w-3.5 h-3.5" /> Reject
+          <ThumbsDown className="w-3.5 h-3.5" /> Hide
         </button>
       )}
       {review.status !== "flagged" && (
         <button
-          onClick={() => run(() => flag.mutateAsync({ id: review.id }), "Review flagged")}
+          onClick={() => run(() => flag.mutateAsync({ id: review.id }), "Marked to look at again")}
           disabled={busy}
-          className="border border-divider text-text-secondary font-medium text-xs rounded-button h-8 px-3 hover:bg-surface-variant flex items-center gap-1 disabled:opacity-50"
+          className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant flex items-center gap-1 disabled:opacity-50"
         >
-          <Flag className="w-3.5 h-3.5" /> Flag
+          <Flag className="w-3.5 h-3.5" /> Look at later
         </button>
       )}
     </div>
@@ -115,10 +115,10 @@ export default function ReviewsPage() {
           {(
             [
               { v: "all", l: "All" },
-              { v: "pending", l: "Pending" },
-              { v: "approved", l: "Approved" },
-              { v: "rejected", l: "Rejected" },
-              { v: "flagged", l: "Flagged" },
+              { v: "pending", l: "Waiting for you" },
+              { v: "approved", l: "Shown" },
+              { v: "rejected", l: "Hidden" },
+              { v: "flagged", l: "Look at later" },
             ] as { v: StatusFilter; l: string }[]
           ).map((s) => {
             const active = statusFilter === s.v;
@@ -129,7 +129,7 @@ export default function ReviewsPage() {
                   setStatusFilter(s.v);
                   setPage(1);
                 }}
-                className={`px-3 py-1.5 rounded-pill text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`h-11 px-4 rounded-pill text-sm font-medium whitespace-nowrap transition-colors ${
                   active ? "bg-primary text-white" : "bg-surface text-text-primary border border-divider"
                 }`}
               >
@@ -144,9 +144,9 @@ export default function ReviewsPage() {
             setRatingFilter(e.target.value as RatingFilter);
             setPage(1);
           }}
-          className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
+          className="bg-surface border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
         >
-          <option value="all">All Ratings</option>
+          <option value="all">Any stars</option>
           <option value="5">★★★★★ 5 stars</option>
           <option value="4">★★★★☆ 4 stars</option>
           <option value="3">★★★☆☆ 3 stars</option>
@@ -172,8 +172,7 @@ export default function ReviewsPage() {
         <div className="bg-surface rounded-card shadow-card p-12">
           <EmptyState
             icon={AlertCircle}
-            title="No reviews found"
-            description="Try adjusting your filters"
+            title="No reviews here"
           />
         </div>
       ) : (
@@ -196,7 +195,7 @@ export default function ReviewsPage() {
                         <p className="text-text-primary text-sm font-semibold">{review.authorName}</p>
                         {review.verifiedBuyer && (
                           <span className="bg-success-surface text-success text-[10px] font-medium px-2 py-0.5 rounded-pill">
-                            Verified Buyer
+                            Bought it
                           </span>
                         )}
                       </div>

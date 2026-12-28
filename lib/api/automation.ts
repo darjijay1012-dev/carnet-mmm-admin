@@ -81,6 +81,12 @@ export function useAutomationRuns(jobKey?: string) {
   });
 }
 
+/** "11:00 am", "3:30 pm" */
+function clock(hour: string, min: string): string {
+  const h = Number(hour);
+  return `${h % 12 || 12}:${min.padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+}
+
 /**
  * Render a cron expression as something an operator can read at a glance.
  * Covers the shapes this project's jobs actually use and falls back to the raw
@@ -102,9 +108,8 @@ export function describeSchedule(expr: string): string {
   const [min, hour, dom, mon, dow] = parts;
   if (dom !== "*" || mon !== "*" || min.includes("*") || hour.includes("*")) return expr;
 
-  const time = `${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
   const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  if (dow === "*") return `Daily at ${time}`;
+  if (dow === "*") return `Every day at ${clock(hour, min)}`;
   const day = DAYS[Number(dow)];
-  return day ? `${day}s at ${time}` : expr;
+  return day ? `Every ${day} at ${clock(hour, min)}` : expr;
 }

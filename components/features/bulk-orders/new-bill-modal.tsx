@@ -230,7 +230,7 @@ export function NewBillModal({ open, onClose }: { open: boolean; onClose: () => 
                 setBillingTouched(false);
                 setStep("new-customer");
               }}
-              className="inline-flex items-center gap-1.5 border border-primary text-primary font-medium text-sm rounded-button h-10 px-3 hover:bg-primary-surface whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 border border-primary text-primary font-medium text-sm rounded-button h-11 px-3 hover:bg-primary-surface whitespace-nowrap"
             >
               <UserPlus className="w-4 h-4" /> New customer
             </button>
@@ -278,7 +278,7 @@ export function NewBillModal({ open, onClose }: { open: boolean; onClose: () => 
                     <p className="text-xs text-text-secondary">
                       {c.requestCount} request{c.requestCount === 1 ? "" : "s"}
                     </p>
-                    <p className="text-[11px] text-text-tertiary">
+                    <p className="text-xs text-text-tertiary">
                       {c.userId ? "App account" : "No app account"}
                       {c.lastRequestAt ? ` · ${formatDate(c.lastRequestAt)}` : ""}
                     </p>
@@ -353,7 +353,7 @@ export function NewBillModal({ open, onClose }: { open: boolean; onClose: () => 
                 })
               )}
             </div>
-            <p className="text-[11px] text-text-tertiary mt-2">
+            <p className="text-xs text-text-tertiary mt-2">
               Opening a request takes you to its quote and invoice editor.
             </p>
           </div>
@@ -380,7 +380,7 @@ export function NewBillModal({ open, onClose }: { open: boolean; onClose: () => 
             />
           )}
           <QuoteEditor value={draft} onChange={setDraft} showErrors={showErrors} />
-          <p className="text-[11px] text-text-tertiary">
+          <p className="text-xs text-text-tertiary">
             After creating, you&apos;ll land on the bill page to generate the GST invoice and send it to this customer.
           </p>
         </div>
@@ -423,7 +423,7 @@ function CustomerSummary({
           )}
         </p>
       </div>
-      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-pill bg-surface text-primary">{note}</span>
+      <span className="text-xs font-semibold px-2 py-0.5 rounded-pill bg-surface text-primary">{note}</span>
     </div>
   );
 }

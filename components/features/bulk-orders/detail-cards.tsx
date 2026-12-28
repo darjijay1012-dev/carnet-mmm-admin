@@ -132,7 +132,7 @@ export function CustomerBillingCard({ req, canWrite }: { req: BulkRequestAdmin; 
             "No app account: app notifications aren't available"
           )}
         </div>
-        <p className="text-[11px] text-text-tertiary leading-snug">
+        <p className="text-xs text-text-tertiary leading-snug">
           The invoice and every message (email, app, WhatsApp) always use these details.
         </p>
       </div>
@@ -263,7 +263,7 @@ export function RequestedItemsCard({ req }: { req: BulkRequestAdmin }) {
                   <p className="text-sm text-text-primary truncate">{it.name}</p>
                   <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                     <KindTag kind={it.kind} />
-                    {it.kind === "product" && it.brand && <span className="text-[11px] text-text-tertiary truncate">{it.brand}</span>}
+                    {it.kind === "product" && it.brand && <span className="text-xs text-text-tertiary truncate">{it.brand}</span>}
                   </div>
                 </div>
                 <span className="text-sm font-semibold text-text-primary whitespace-nowrap">× {Number(it.qty).toLocaleString("en-IN")}</span>
@@ -319,7 +319,7 @@ export function ActivityCard({ req }: { req: BulkRequestAdmin }) {
               <div className="min-w-0">
                 <p className="text-sm text-text-primary font-medium leading-snug">{e.label}</p>
                 {e.note && <p className="text-xs text-text-secondary mt-0.5 whitespace-pre-wrap">{e.note}</p>}
-                <p className="text-[11px] text-text-tertiary mt-0.5">
+                <p className="text-xs text-text-tertiary mt-0.5">
                   {formatDateTime(e.at)}
                   {byName(e.by) ? ` · ${byName(e.by)}` : ""}
                 </p>
@@ -364,7 +364,7 @@ export function AdminNoteCard({ req, canWrite }: { req: BulkRequestAdmin; canWri
         <button
           onClick={save}
           disabled={update.isPending || note.trim() === (req.adminNote ?? "").trim()}
-          className="mt-2 border border-primary text-primary font-medium text-sm rounded-button h-9 px-4 hover:bg-primary-surface transition-colors w-full disabled:opacity-50"
+          className="mt-2 border border-primary text-primary font-medium text-sm rounded-button h-11 px-4 hover:bg-primary-surface transition-colors w-full disabled:opacity-50"
         >
           {update.isPending ? "Saving…" : "Save note"}
         </button>

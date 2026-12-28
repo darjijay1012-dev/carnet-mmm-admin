@@ -24,7 +24,7 @@ export function InviteLinkBox({ link }: { link: string }) {
         readOnly
         value={link}
         onFocus={(e) => e.currentTarget.select()}
-        className="flex-1 min-w-0 bg-surface-variant border border-divider rounded-input h-10 px-3 text-xs font-mono text-text-primary focus:outline-none focus:border-primary"
+        className="flex-1 min-w-0 bg-surface-variant border border-divider rounded-input h-11 px-3 text-xs font-mono text-text-primary focus:outline-none focus:border-primary"
       />
       <button
         type="button"

@@ -26,7 +26,7 @@ export function RefundsCard({ order, orderKey }: { order: AdminOrderDetail; orde
       await retry.mutateAsync();
       toast.success("Refund sent again");
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : "Could not retry the refund");
+      toast.error(e instanceof ApiError ? e.message : "Couldn't send the refund");
     }
   };
 
@@ -41,27 +41,27 @@ export function RefundsCard({ order, orderKey }: { order: AdminOrderDetail; orde
           <div key={r.id} className="text-sm">
             <div className="flex items-center justify-between">
               <span className="text-text-primary font-medium">{formatINR(r.amount)}</span>
-              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-pill ${REFUND_STATUS_STYLE[r.status] ?? ""}`}>
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded-pill ${REFUND_STATUS_STYLE[r.status] ?? ""}`}>
                 {refundStatusLabel(r.status, r.method)}
               </span>
             </div>
             <p className="text-text-tertiary text-xs mt-0.5">
-              {r.method === "manual" ? "Manual (UPI / bank)" : "Razorpay"} · {formatDate(r.createdAt)}
+              {r.method === "manual" ? "You paid it back yourself" : "Paid back online"} · {formatDate(r.createdAt)}
               {r.reason ? ` · ${r.reason}` : ""}
             </p>
-            {r.providerRefundId && <p className="text-text-tertiary font-mono text-[11px]">{r.providerRefundId}</p>}
+            {r.providerRefundId && <p className="text-text-tertiary font-mono text-xs">{r.providerRefundId}</p>}
             {r.status === "processed" && r.bankReference && (
               <p className="text-text-secondary text-xs mt-0.5">
-                Bank reference (RRN): <span className="font-mono">{r.bankReference}</span>
+                Bank reference: <span className="font-mono">{r.bankReference}</span>
               </p>
             )}
             {r.status === "processed" && r.method !== "manual" && r.method !== "wallet" && (
-              <p className="text-text-tertiary text-[11px] mt-0.5">
-                Sent{r.processedAt ? ` ${formatDate(r.processedAt)}` : ""} · reaches the customer&apos;s bank in 5–7 working days
+              <p className="text-text-tertiary text-xs mt-0.5">
+                Sent{r.processedAt ? ` ${formatDate(r.processedAt)}` : ""}{" · reaches the customer's bank in 5 to 7 working days"}
               </p>
             )}
             {r.status === "pending" && (
-              <p className="text-text-tertiary text-[11px] mt-0.5">Razorpay is processing it. Status is re-checked automatically.</p>
+              <p className="text-text-tertiary text-xs mt-0.5">The bank is working on it. This updates by itself.</p>
             )}
             {r.failureReason && <p className="text-error text-xs mt-0.5">{r.failureReason}</p>}
           </div>
@@ -73,7 +73,7 @@ export function RefundsCard({ order, orderKey }: { order: AdminOrderDetail; orde
           disabled={retry.isPending}
           className="mt-4 w-full h-10 rounded-button bg-accent hover:bg-accent-dark text-primary text-sm font-semibold disabled:opacity-50 transition-colors"
         >
-          {retry.isPending ? "Sending…" : "Retry refund"}
+          {retry.isPending ? "Sending…" : "Send the refund again"}
         </button>
       )}
     </div>

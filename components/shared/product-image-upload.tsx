@@ -200,25 +200,25 @@ export default function ProductImageUpload({
 
                 {!disabled && (
                   <>
-                    <span className="absolute top-1 left-1 w-6 h-6 bg-black/50 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-grab">
+                    <span className="absolute top-1 left-1 w-6 h-6 bg-black/50 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity cursor-grab">
                       <GripVertical className="w-3 h-3" />
                     </span>
                     <button
                       type="button"
                       onClick={() => handleRemove(url)}
-                      className="absolute top-1 right-1 w-6 h-6 bg-black/60 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                      className="absolute top-1 right-1 w-6 h-6 pointer-coarse:w-9 pointer-coarse:h-9 bg-black/60 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 focus:opacity-100 transition-opacity"
                       aria-label={`Remove image ${i + 1}`}
                       title="Remove from this product"
                     >
                       <X className="w-3 h-3" />
                     </button>
                     {images.length > 1 && (
-                      <div className="absolute bottom-1 right-1 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                      <div className="absolute bottom-1 right-1 flex gap-1 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 focus-within:opacity-100 transition-opacity">
                         <button
                           type="button"
                           onClick={() => move(i, i - 1)}
                           disabled={i === 0}
-                          className="w-6 h-6 bg-black/60 text-white rounded-full flex items-center justify-center disabled:opacity-30"
+                          className="w-6 h-6 pointer-coarse:w-9 pointer-coarse:h-9 bg-black/60 text-white rounded-full flex items-center justify-center disabled:opacity-30"
                           aria-label="Move left"
                           title="Move left"
                         >
@@ -228,7 +228,7 @@ export default function ProductImageUpload({
                           type="button"
                           onClick={() => move(i, i + 1)}
                           disabled={i === images.length - 1}
-                          className="w-6 h-6 bg-black/60 text-white rounded-full flex items-center justify-center disabled:opacity-30"
+                          className="w-6 h-6 pointer-coarse:w-9 pointer-coarse:h-9 bg-black/60 text-white rounded-full flex items-center justify-center disabled:opacity-30"
                           aria-label="Move right"
                           title="Move right"
                         >

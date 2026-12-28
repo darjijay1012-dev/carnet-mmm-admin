@@ -36,11 +36,11 @@ import { formatINR } from "@/lib/utils/currency";
 import { refundStatusLabel } from "@/lib/utils/refund-status";
 
 const inputCls =
-  "bg-surface-variant border border-divider rounded-input h-10 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full";
+  "bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-primary w-full";
 const btnPrimary =
-  "bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 transition-colors disabled:opacity-50 inline-flex items-center gap-2";
+  "bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 transition-colors disabled:opacity-50 inline-flex items-center gap-2";
 const btnSecondary =
-  "border border-divider text-text-primary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors disabled:opacity-50 inline-flex items-center gap-2";
+  "border border-divider text-text-primary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant transition-colors disabled:opacity-50 inline-flex items-center gap-2";
 
 const when = (d?: string | null) =>
   d
@@ -55,22 +55,22 @@ const hasEvent = (r: AdminReturnRow, ...codes: string[]) => r.events.some((e) =>
  * which never gets a courier) must not show "Pickup Scheduled".
  */
 const STEPS: { key: string; label: string; done: (r: AdminReturnRow) => boolean }[] = [
-  { key: "requested", label: "Requested", done: () => true },
-  { key: "approved", label: "Approved", done: (r) => r.status !== "requested" },
-  { key: "pickup", label: "Pickup Scheduled", done: (r) => Boolean(r.pickup?.scheduledAt || r.pickup?.awb) },
+  { key: "requested", label: "Asked", done: () => true },
+  { key: "approved", label: "You said yes", done: (r) => r.status !== "requested" },
+  { key: "pickup", label: "Pickup booked", done: (r) => Boolean(r.pickup?.scheduledAt || r.pickup?.awb) },
   {
     key: "picked",
-    label: "Picked Up",
+    label: "Picked up",
     done: (r) =>
       ["picked", "item_received"].includes(r.status) || Boolean(r.pickup?.pickedAt) || hasEvent(r, "picked", "item_received"),
   },
   {
     key: "item_received",
-    label: "Item Received",
+    label: "Item is back",
     done: (r) => r.status === "item_received" || Boolean(r.pickup?.deliveredAt) || hasEvent(r, "item_received"),
   },
-  { key: "received", label: "Refund Initiated", done: (r) => ["received", "refunded"].includes(r.status) },
-  { key: "refunded", label: "Refund Processed", done: (r) => r.status === "refunded" },
+  { key: "received", label: "Refund on the way", done: (r) => ["received", "refunded"].includes(r.status) },
+  { key: "refunded", label: "Paid back", done: (r) => r.status === "refunded" },
 ];
 
 function Section({ icon: Icon, title, children }: { icon: typeof Truck; title: string; children: React.ReactNode }) {
@@ -228,7 +228,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                     ) : (
                       <Circle className="w-4 h-4 text-text-tertiary" />
                     )}
-                    <span className={`text-[10.5px] leading-tight ${done ? "text-success font-medium" : "text-text-tertiary"}`}>
+                    <span className={`text-xs leading-tight ${done ? "text-success font-medium" : "text-text-tertiary"}`}>
                       {s.label}
                     </span>
                   </div>
@@ -265,12 +265,12 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
             </Section>
 
             {/* Pickup */}
-            <Section icon={Truck} title="Return pickup">
+            <Section icon={Truck} title="Picking it up">
               <p className="text-text-tertiary text-xs mb-2">From: {r.pickupAddress || "—"}</p>
               {r.pickup?.awb ? (
                 <div className="space-y-0.5">
                   <Row k="Courier" v={r.pickup.courierLabel ?? "—"} />
-                  <Row k="Return AWB" v={r.pickup.awb} mono />
+                  <Row k="Tracking number" v={r.pickup.awb} mono />
                   {r.pickup.courierStatus && <Row k="Courier status" v={r.pickup.courierStatus} />}
                   {r.pickup.scheduledAt && <Row k="Scheduled" v={when(r.pickup.scheduledAt)} />}
                   {r.pickup.pickedAt && <Row k="Picked up" v={when(r.pickup.pickedAt)} />}
@@ -285,8 +285,8 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                       Open tracking page <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
-                  <p className="text-text-tertiary text-[11px] mt-1">
-                    The customer sees this AWB in the app instead of the original delivery AWB.
+                  <p className="text-text-tertiary text-xs mt-1">
+                    The customer sees this number in the app.
                   </p>
                 </div>
               ) : (
@@ -295,7 +295,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                 </p>
               )}
               {isTest && (
-                <p className="text-warning text-xs font-medium mt-1">Test order — no courier. Mark the steps by hand.</p>
+                <p className="text-warning text-xs font-medium mt-1">Test order: no courier comes. Press the buttons yourself.</p>
               )}
               {r.pickup?.error && !r.pickup.awb && (
                 <div className="mt-2">
@@ -329,7 +329,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                   <input
                     value={awb}
                     onChange={(e) => setAwb(e.target.value)}
-                    placeholder="Return AWB / tracking number"
+                    placeholder="Tracking number"
                     className={inputCls}
                   />
                   <div className="flex gap-2">
@@ -343,7 +343,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                         if (done) setManualOpen(false);
                       }}
                     >
-                      Save tracking
+                      Save number
                     </button>
                     <button className={btnSecondary} onClick={() => setManualOpen(false)}>Cancel</button>
                   </div>
@@ -352,7 +352,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
 
               {(can("mark_picked") || can("mark_received")) && (
                 <div className="border-t border-divider mt-3 pt-3 space-y-2">
-                  <p className="text-text-tertiary text-[11px]">
+                  <p className="text-text-tertiary text-xs">
                     {r.pickup?.method === "shiprocket"
                       ? "Updates automatically from Shiprocket scans. Use these if a scan is missing."
                       : "Update these as the parcel moves; the customer is notified at each step."}
@@ -360,7 +360,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                   <div className="flex flex-wrap items-center gap-2">
                     {can("mark_picked") && (
                       <button className={btnSecondary} disabled={busy} onClick={() => run("Marked picked up", () => picked.mutateAsync())}>
-                        Mark picked up
+                        It was picked up
                       </button>
                     )}
                     {can("mark_received") && (
@@ -370,7 +370,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                           disabled={busy}
                           onClick={() => run("Marked received", () => received.mutateAsync({ restock: restockOnReceive }))}
                         >
-                          Mark item received
+                          I have the item
                         </button>
                         <label className="flex items-center gap-1.5 text-xs text-text-secondary">
                           <input
@@ -378,7 +378,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                             checked={restockOnReceive}
                             onChange={(e) => setRestockOnReceive(e.target.checked)}
                           />
-                          Add back to stock
+                          Put back in stock
                         </label>
                       </>
                     )}
@@ -387,18 +387,18 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
               )}
               {can("restock") && (
                 <div className="border-t border-divider mt-3 pt-3 flex items-center justify-between gap-2">
-                  <span className="text-xs text-text-secondary">Items checked and resellable?</span>
+                  <span className="text-xs text-text-secondary">Is it fine to sell again?</span>
                   <button className={btnSecondary} disabled={busy} onClick={() => run("Stock updated", () => restock.mutateAsync())}>
-                    Add back to stock
+                    Put back in stock
                   </button>
                 </div>
               )}
-              {r.restocked && <p className="text-success text-xs mt-2">Items added back to stock.</p>}
+              {r.restocked && <p className="text-success text-xs mt-2">It is back in stock.</p>}
             </Section>
           </div>
 
           {/* Refund */}
-          <Section icon={Wallet} title="Refund">
+          <Section icon={Wallet} title="Paying them back">
             <div className="space-y-0.5 mb-2">
               <Row k="Payment" v={`${r.paymentMethod === "cod" ? "Cash on Delivery" : "Online (Razorpay)"} · ${r.paymentStatus ?? "—"}`} />
               <Row k="Items value (after discount)" v={formatINR(r.expectedRefund ?? 0)} />
@@ -464,11 +464,11 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                   </div>
                   {r.refundMethod === "manual" && (
                     <div className="flex-1 min-w-[180px]">
-                      <label className="block text-xs text-text-secondary mb-1">UPI / bank reference</label>
+                      <label className="block text-xs text-text-secondary mb-1">UPI or bank number</label>
                       <input
                         value={reference}
                         onChange={(e) => setReference(e.target.value)}
-                        placeholder="e.g. UTR 4321…"
+                        placeholder="From your UPI app"
                         className={inputCls}
                       />
                     </div>
@@ -496,7 +496,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                     <button
                       className={btnPrimary}
                       disabled={busy}
-                      onClick={() => run("Return approved", () => approve.mutateAsync({ schedulePickup: false }))}
+                      onClick={() => run("Return accepted", () => approve.mutateAsync({ schedulePickup: false }))}
                     >
                       Approve
                     </button>
@@ -508,22 +508,22 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                     <button
                       className={btnPrimary}
                       disabled={busy}
-                      onClick={() => run("Approved and pickup booked", () => approve.mutateAsync({ schedulePickup: true }))}
+                      onClick={() => run("Accepted. The courier will pick it up.", () => approve.mutateAsync({ schedulePickup: true }))}
                     >
-                      Approve & book Shiprocket pickup
+                      Yes, and book the pickup
                     </button>
                     <button
                       className={btnSecondary}
                       disabled={busy}
-                      onClick={() => run("Return approved", () => approve.mutateAsync({ schedulePickup: false }))}
+                      onClick={() => run("Return accepted", () => approve.mutateAsync({ schedulePickup: false }))}
                     >
-                      Approve only
+                      Yes, I will arrange it
                     </button>
                   </>
                 )}
                 {can("reject") && !rejectOpen && (
                   <button className={`${btnSecondary} text-error`} disabled={busy} onClick={() => setRejectOpen(true)}>
-                    Reject
+                    Say no
                   </button>
                 )}
               </div>
@@ -533,7 +533,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                     rows={2}
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
-                    placeholder="Reason shown to the customer"
+                    placeholder="Why? The customer sees this."
                     className="bg-surface-variant border border-divider rounded-input px-3 py-2 text-sm w-full resize-none focus:outline-none focus:border-primary"
                   />
                   <div className="flex gap-2">
@@ -541,10 +541,10 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
                       className={`${btnPrimary} bg-error hover:bg-error text-white`}
                       disabled={busy || !rejectReason.trim()}
                       onClick={async () => {
-                        if (await run("Return rejected", () => reject.mutateAsync({ reason: rejectReason.trim() }))) setRejectOpen(false);
+                        if (await run("The customer is told no", () => reject.mutateAsync({ reason: rejectReason.trim() }))) setRejectOpen(false);
                       }}
                     >
-                      Reject return
+                      Say no to this return
                     </button>
                     <button className={btnSecondary} onClick={() => setRejectOpen(false)}>Cancel</button>
                   </div>
@@ -556,7 +556,7 @@ export function ReturnDetailModal({ id, onClose }: { id: string | null; onClose:
           {/* Activity */}
           {r.events.length > 0 && (
             <div>
-              <p className="text-text-tertiary text-[11px] uppercase tracking-wide font-medium mb-2">Activity</p>
+              <p className="text-text-tertiary text-xs uppercase tracking-wide font-medium mb-2">What happened so far</p>
               <div className="space-y-1.5">
                 {[...r.events].reverse().map((e, i) => (
                   <div key={`${e.code}-${i}`} className="flex justify-between gap-3 text-xs">

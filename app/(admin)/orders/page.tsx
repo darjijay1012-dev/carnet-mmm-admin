@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { ColumnDef } from "@tanstack/react-table";
-import { Eye, Download, Loader2 } from "lucide-react";
-import { useCan } from "@/lib/hooks/use-can";
+import { useSearchParams } from "next/navigation";
+import { CalendarDays, Download, ImageIcon, ListChecks, Loader2, X } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { BulkBadge } from "@/components/features/orders/bulk-order-card";
+import { NextStepButton } from "@/components/features/orders/next-step-button";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ModalWrapper } from "@/components/shared/modal-wrapper";
+import { MoreMenu } from "@/components/shared/more-menu";
+import { Pager } from "@/components/shared/pager";
+import { QueryError } from "@/components/shared/query-error";
 import { SearchInput } from "@/components/shared/search-input";
 import { StatusChip } from "@/components/shared/status-chip";
-import { DataTable } from "@/components/shared/data-table";
-import { BulkBadge } from "@/components/features/orders/bulk-order-card";
-import { ModalWrapper } from "@/components/shared/modal-wrapper";
 import {
   ADMIN_ORDER_STATUSES,
   AdminOrderListRow,
@@ -21,436 +24,373 @@ import {
   useAdminOrders,
   useBulkUpdateOrderStatus,
 } from "@/lib/api/orders";
+import { useCan } from "@/lib/hooks/use-can";
+import { cn } from "@/lib/utils/cn";
 import { formatINR } from "@/lib/utils/currency";
-import { formatDate } from "@/lib/utils/date";
-import { orderStatusLabel } from "@/lib/utils/order-status";
+import { formatWhen } from "@/lib/utils/date";
+import { orderStatusLabel, statusWords } from "@/lib/utils/order-status";
 
 type FilterTab = "All" | AdminOrderStatus;
 
-const TABS: { label: string; value: FilterTab }[] = [
-  { label: "All", value: "All" },
-  { label: "New", value: "Placed" },
-  { label: "Confirmed", value: "Confirmed" },
-  { label: "Packed", value: "Packed" },
-  { label: "Dispatched", value: "Dispatched" },
-  { label: "Out for Delivery", value: "Out for Delivery" },
-  { label: "Delivered", value: "Delivered" },
-  { label: "Cancelled", value: "Cancelled" },
-  { label: "Return", value: "Return Requested" },
+const TABS: FilterTab[] = [
+  "All",
+  "Placed",
+  "Confirmed",
+  "Packed",
+  "Dispatched",
+  "Out for Delivery",
+  "Delivered",
+  "Return Requested",
+  "Cancelled",
 ];
+/** Only these wait for the owner, so only these show how many there are. */
+const WAITING: FilterTab[] = ["Placed", "Confirmed", "Packed"];
 
-export default function OrdersPage() {
-  const [activeTab, setActiveTab] = useState<FilterTab>("All");
+/** "Vision Long Book (A4 · Blue)" and how many more: what to take off the shelf. */
+function itemsLine(o: AdminOrderListRow): string {
+  const [first, ...rest] = o.items ?? [];
+  if (!first) return `${o.itemCount} item${o.itemCount === 1 ? "" : "s"}`;
+  const name = `${first.qty > 1 ? `${first.qty} × ` : ""}${first.name}${first.variant ? ` (${first.variant})` : ""}`;
+  return rest.length ? `${name} and ${rest.length} more` : name;
+}
+
+function OrderRow({
+  order,
+  canWrite,
+  picking,
+  picked,
+  onPick,
+}: {
+  order: AdminOrderListRow;
+  canWrite: boolean;
+  picking: boolean;
+  picked: boolean;
+  onPick: () => void;
+}) {
+  const photo = order.items?.[0]?.imageUrl;
+  return (
+    <li className="flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-3 px-4 py-3.5 hover:bg-surface-variant/30 transition-colors">
+      {picking && (
+        <input
+          type="checkbox"
+          aria-label={`Select ${order.id}`}
+          checked={picked}
+          onChange={onPick}
+          className="w-5 h-5 accent-accent flex-shrink-0"
+        />
+      )}
+      <Link href={`/orders/${order.id}`} className="flex items-center gap-3 flex-1 min-w-[60%] sm:min-w-0 group">
+        <span className="w-14 h-14 rounded-lg bg-surface-variant flex items-center justify-center overflow-hidden flex-shrink-0">
+          {photo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={photo} alt="" className="w-full h-full object-cover" />
+          ) : (
+            <ImageIcon className="w-5 h-5 text-text-tertiary" />
+          )}
+        </span>
+        <span className="min-w-0">
+          <span className="block text-text-primary text-[15px] font-semibold truncate group-hover:text-accent-dark">
+            {order.customer}
+            {order.city && <span className="font-normal text-text-secondary"> · {order.city}</span>}
+          </span>
+          <span className="block text-text-primary text-sm truncate">{itemsLine(order)}</span>
+          <span className="block text-text-secondary text-xs mt-0.5">
+            {order.id} · {formatWhen(order.date)}
+            {order.orderType === "bulk" && <BulkBadge />}
+            {order.isTest && (
+              <span
+                title="Test order: never sent, not counted in sales"
+                className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-pill bg-warning text-white"
+              >
+                TEST
+              </span>
+            )}
+          </span>
+        </span>
+      </Link>
+      <span className="sm:w-28 sm:text-right">
+        <span className="block text-text-primary text-base font-semibold">
+          {formatINR(order.total, order.orderType === "bulk" ? 2 : 0)}
+        </span>
+        <span className="block text-text-secondary text-xs">
+          {order.paymentMethod === "COD" ? "Cash on delivery" : `Online · ${order.paymentMethod}`}
+        </span>
+      </span>
+      <span className="sm:w-32 flex sm:justify-center">
+        <StatusChip status={orderStatusLabel(order)} />
+      </span>
+      <span className="ml-auto sm:w-44 flex justify-end">{canWrite && !picking && <NextStepButton order={order} />}</span>
+    </li>
+  );
+}
+
+function OrdersList() {
+  const params = useSearchParams();
+  const [tab, setTab] = useState<FilterTab>("All");
   const [search, setSearch] = useState("");
+  const [datesOpen, setDatesOpen] = useState(false);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkStatus, setBulkStatus] = useState<AdminOrderStatus>("Confirmed");
-  const [bulkNote, setBulkNote] = useState("");
   const [exporting, setExporting] = useState(false);
   const { can } = useCan();
   const canWrite = can("orders:write");
   const canExport = can("orders:export");
 
+  // From the home page ("2 new orders") and the search box at the top.
+  const wantedStatus = params.get("status");
+  const wantedSearch = params.get("search");
+  useEffect(() => {
+    setTab(TABS.find((t) => t === wantedStatus) ?? "All");
+    setSearch(wantedSearch ?? "");
+    setPage(1);
+  }, [wantedStatus, wantedSearch]);
+
   const filters = {
-    status: activeTab,
+    status: tab,
     search: search.trim() || undefined,
     dateFrom: dateFrom || undefined,
     dateTo: dateTo || undefined,
   };
-
-  const { data, isLoading, isFetching, isError, error, refetch } = useAdminOrders({
-    ...filters,
-    page,
-    limit: 20,
-  });
+  const orders = useAdminOrders({ ...filters, page, limit: 20 });
   const counts = useAdminOrderCounts();
   const bulk = useBulkUpdateOrderStatus();
+  const rows = orders.data?.data ?? [];
 
-  const rows = data?.data ?? [];
-  const meta = data?.meta;
-  const allSelected =
-    rows.length > 0 && rows.every((r) => selectedIds.has(r.id));
-
-  const toggleAll = () => {
-    if (allSelected) {
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        rows.forEach((r) => next.delete(r.id));
-        return next;
-      });
-    } else {
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        rows.forEach((r) => next.add(r.id));
-        return next;
-      });
-    }
+  const stopPicking = () => {
+    setPicking(false);
+    setPicked(new Set());
   };
-
-  const toggleOne = (id: string) => {
-    setSelectedIds((prev) => {
+  const pick = (id: string) =>
+    setPicked((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (!next.delete(id)) next.add(id);
       return next;
     });
-  };
+  const allPicked = rows.length > 0 && rows.every((r) => picked.has(r.id));
 
-  const handleExport = async () => {
+  const download = async () => {
     setExporting(true);
     try {
       await exportOrders(filters);
-      toast.success("Export downloaded");
+      toast.success("Downloaded");
     } catch (err) {
-      toast.error((err as Error).message || "Export failed");
+      toast.error((err as Error).message || "Couldn't download");
     } finally {
       setExporting(false);
     }
   };
 
-  const submitBulk = async () => {
-    if (selectedIds.size === 0) return;
+  const saveBulk = async () => {
     try {
-      const result = await bulk.mutateAsync({
-        ids: Array.from(selectedIds),
-        status: bulkStatus,
-        note: bulkNote.trim() || undefined,
-      });
-      toast.success(
-        `Updated ${result.modified} of ${result.matched} orders${
-          result.errors.length ? ` · ${result.errors.length} errors` : ""
-        }`,
-      );
-      setBulkModalOpen(false);
-      setSelectedIds(new Set());
-      setBulkNote("");
+      const r = await bulk.mutateAsync({ ids: Array.from(picked), status: bulkStatus });
+      const left = r.errors.length;
+      if (left) toast.error(`${r.modified} changed, ${left} couldn't be changed`);
+      else toast.success(`${r.modified} order${r.modified === 1 ? "" : "s"} changed`);
+      setBulkOpen(false);
+      stopPicking();
     } catch (err) {
-      toast.error((err as Error).message || "Bulk update failed");
+      toast.error((err as Error).message || "Couldn't change them");
     }
   };
 
-  const selectColumn: ColumnDef<AdminOrderListRow>[] = [
-    {
-      id: "select",
-      header: () => (
-        <input
-          type="checkbox"
-          checked={allSelected}
-          onChange={toggleAll}
-          className="accent-accent"
-        />
-      ),
-      cell: ({ row }) => (
-        <input
-          type="checkbox"
-          checked={selectedIds.has(row.original.id)}
-          onChange={() => toggleOne(row.original.id)}
-          onClick={(e) => e.stopPropagation()}
-          className="accent-accent"
-        />
-      ),
-      enableSorting: false,
-      size: 40,
-    },
-  ];
-
-  const columns: ColumnDef<AdminOrderListRow>[] = [
-    // Bulk selection only for roles that can change orders.
-    ...(canWrite ? selectColumn : []),
-    {
-      accessorKey: "id",
-      header: "Order ID",
-      cell: ({ row }) => (
-        <Link
-          href={`/orders/${row.original.id}`}
-          className="text-primary font-semibold text-sm hover:text-accent transition-colors"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {row.original.id}
-          {row.original.orderType === "bulk" && <BulkBadge />}
-          {row.original.isTest && (
-            <span
-              title="Test Mode order: never shipped, not counted in revenue"
-              className="ml-1.5 align-middle text-[10px] font-bold px-1.5 py-0.5 rounded-pill bg-warning text-white"
-            >
-              TEST
-            </span>
-          )}
-        </Link>
-      ),
-    },
-    {
-      accessorKey: "customer",
-      header: "Customer",
-      cell: ({ row }) => (
-        <div>
-          <p className="text-text-primary text-sm font-medium">{row.original.customer}</p>
-          <p className="text-text-tertiary text-xs">{row.original.city}</p>
-        </div>
-      ),
-    },
-    {
-      accessorKey: "date",
-      header: "Date",
-      cell: ({ row }) =>
-        row.original.date ? (
-          <span className="text-text-secondary text-sm">{formatDate(row.original.date)}</span>
-        ) : (
-          <span className="text-text-tertiary text-sm">—</span>
-        ),
-    },
-    {
-      accessorKey: "itemCount",
-      header: "Items",
-      cell: ({ row }) => (
-        <span className="text-text-secondary text-sm">
-          {row.original.itemCount} item{row.original.itemCount !== 1 ? "s" : ""}
-        </span>
-      ),
-    },
-    {
-      accessorKey: "total",
-      header: "Amount",
-      cell: ({ row }) => (
-        <span className="text-text-primary font-semibold text-sm">{formatINR(row.original.total, row.original.orderType === "bulk" ? 2 : 0)}</span>
-      ),
-    },
-    {
-      accessorKey: "paymentMethod",
-      header: "Payment",
-      cell: ({ row }) => (
-        <span className="text-text-secondary text-sm">{row.original.paymentMethod}</span>
-      ),
-    },
-    {
-      accessorKey: "status",
-      header: "Status",
-      cell: ({ row }) => <StatusChip status={orderStatusLabel(row.original)} />,
-    },
-    {
-      id: "actions",
-      header: "",
-      enableSorting: false,
-      cell: ({ row }) => (
-        <Link href={`/orders/${row.original.id}`} onClick={(e) => e.stopPropagation()}>
-          <button className="text-text-tertiary hover:text-primary transition-colors p-1">
-            <Eye className="w-4 h-4" />
-          </button>
-        </Link>
-      ),
-    },
-  ];
+  const dateField = (label: string, value: string, set: (v: string) => void) => (
+    <label className="flex items-center gap-2 text-sm text-text-secondary">
+      {label}
+      <input
+        type="date"
+        value={value}
+        onChange={(e) => {
+          set(e.target.value);
+          setPage(1);
+        }}
+        className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
+      />
+    </label>
+  );
 
   return (
-    <div>
-      {/* Bulk actions bar */}
-      {canWrite && selectedIds.size > 0 && (
-        <div className="bg-primary text-white rounded-card px-4 py-3 mb-3 flex items-center gap-3">
-          <span className="text-sm font-medium">{selectedIds.size} selected</span>
+    <div className="space-y-4">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 lg:mx-0 lg:px-0 lg:flex-wrap" role="group" aria-label="Which orders">
+        {TABS.map((t) => {
+          const n = WAITING.includes(t) ? (counts.data?.[t] ?? 0) : 0;
+          const on = tab === t;
+          return (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={on}
+              onClick={() => {
+                setTab(t);
+                setPage(1);
+              }}
+              className={cn(
+                "h-11 px-4 rounded-pill text-sm font-medium whitespace-nowrap inline-flex items-center gap-2 transition-colors",
+                on ? "bg-primary text-white" : "bg-surface text-text-primary border border-divider hover:border-primary",
+              )}
+            >
+              {t === "Return Requested" ? "Returns" : statusWords(t)}
+              {n > 0 && (
+                <span className={cn("min-w-5 px-1.5 rounded-pill text-xs font-semibold", on ? "bg-white/20" : "bg-accent-light text-accent-dark")}>
+                  {n}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center gap-2 flex-wrap">
+        <SearchInput
+          placeholder="Search by order number, name, phone or town"
+          value={search}
+          onChange={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+          width="flex-1 min-w-[200px]"
+        />
+        <MoreMenu
+          name="More for orders"
+          label="More"
+          items={[
+            { label: datesOpen ? "Hide dates" : "Choose dates", icon: CalendarDays, onClick: () => setDatesOpen((v) => !v) },
+            ...(canWrite
+              ? [{ label: "Change several at once", icon: ListChecks, onClick: () => setPicking(true) }]
+              : []),
+            ...(canExport
+              ? [{ label: "Download this list", hint: "Opens in Excel", icon: Download, onClick: download, disabled: exporting }]
+              : []),
+          ]}
+        />
+      </div>
+
+      {(datesOpen || dateFrom || dateTo) && (
+        <div className="bg-surface rounded-card shadow-card p-3 flex items-center gap-4 flex-wrap">
+          {dateField("From", dateFrom, setDateFrom)}
+          {dateField("To", dateTo, setDateTo)}
+          {(dateFrom || dateTo) && (
+            <button
+              type="button"
+              onClick={() => {
+                setDateFrom("");
+                setDateTo("");
+                setPage(1);
+              }}
+              className="h-11 px-3 text-sm font-medium text-primary hover:underline"
+            >
+              All dates
+            </button>
+          )}
+        </div>
+      )}
+
+      {picking && (
+        <div className="bg-primary text-white rounded-card px-4 py-3 flex items-center gap-3 flex-wrap">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="w-5 h-5 accent-accent"
+              checked={allPicked}
+              onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((r) => r.id)))}
+            />
+            All on this page
+          </label>
+          <span className="text-sm font-medium flex-1">{picked.size ? `${picked.size} selected` : "Tick the orders to change"}</span>
           <button
-            onClick={() => setBulkModalOpen(true)}
-            className="bg-accent text-text-primary text-xs font-semibold rounded-pill px-3 py-1.5"
+            type="button"
+            disabled={!picked.size}
+            onClick={() => setBulkOpen(true)}
+            className="h-11 px-4 bg-accent text-text-primary text-sm font-semibold rounded-button disabled:opacity-40"
           >
-            Update Status
+            Change their status
           </button>
-          <button
-            onClick={() => setSelectedIds(new Set())}
-            className="text-xs text-white/70 hover:text-white"
-          >
-            Clear
+          <button type="button" onClick={stopPicking} aria-label="Stop selecting" className="w-11 h-11 flex items-center justify-center rounded-button hover:bg-white/10">
+            <X className="w-5 h-5" />
           </button>
         </div>
       )}
 
-      {/* Filter bar */}
-      <div className="bg-surface rounded-card shadow-card p-3 mb-4">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex gap-1.5 flex-wrap">
-            {TABS.map((tab) => {
-              const count =
-                tab.value === "All"
-                  ? counts.data?.All ?? 0
-                  : counts.data?.[tab.value as AdminOrderStatus] ?? 0;
-              const active = activeTab === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  onClick={() => {
-                    setActiveTab(tab.value);
-                    setPage(1);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-pill px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                    active
-                      ? "bg-primary text-white border-0"
-                      : "bg-surface text-text-primary border border-divider"
-                  }`}
-                >
-                  {tab.label}
-                  {count > 0 && (
-                    <span
-                      className={`px-1.5 rounded-pill text-[10.5px] font-semibold ${
-                        active ? "bg-white/20 text-white" : "bg-surface-variant text-text-secondary"
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex-1" />
-          <div className="flex items-center gap-2 bg-surface-variant rounded-input px-3 h-9 text-text-secondary text-xs">
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
-                setPage(1);
-              }}
-              className="bg-transparent border-0 focus:outline-none text-xs"
-            />
-            <span>→</span>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => {
-                setDateTo(e.target.value);
-                setPage(1);
-              }}
-              className="bg-transparent border-0 focus:outline-none text-xs"
-            />
-          </div>
-          <SearchInput
-            placeholder="Search order ID or customer…"
-            value={search}
-            onChange={(v) => {
-              setSearch(v);
-              setPage(1);
-            }}
-            width="w-52"
+      <div className="bg-surface rounded-card shadow-card">
+        {orders.isLoading ? (
+          <p className="py-16 text-center text-text-secondary text-sm flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" /> Loading orders…
+          </p>
+        ) : orders.isError ? (
+          <QueryError detail={orders.error.message} onRetry={() => orders.refetch()} retrying={orders.isFetching} />
+        ) : !rows.length ? (
+          <EmptyState
+            title={search || dateFrom || dateTo ? "No order found" : tab === "All" ? "No orders yet" : "Nothing here right now"}
+            description={search ? "Try only the number, or part of the name." : undefined}
           />
-          {canExport && (
-            <button
-              onClick={handleExport}
-              disabled={exporting}
-              className="border border-divider text-text-secondary font-medium text-sm rounded-button h-9 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 flex-shrink-0 disabled:opacity-50"
-            >
-              <Download className="w-3.5 h-3.5" />
-              {exporting ? "Exporting…" : "Export CSV"}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="bg-surface rounded-card shadow-card overflow-hidden">
-        {isLoading && rows.length === 0 ? (
-          <div className="py-16 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Loading orders…
-          </div>
         ) : (
-          <>
-            <DataTable
-              error={isError ? error : undefined}
-              isLoading={isLoading}
-              isRetrying={isFetching}
-              onRetry={() => refetch()}
-              columns={columns}
-              data={rows}
-              emptyTitle="No orders found"
-              emptyDescription="Try adjusting the filters or search query"
-            />
-            {meta && (meta.totalPages ?? 1) > 1 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-divider">
-                <span className="text-xs text-text-tertiary">
-                  Page {meta.page ?? 1} of {meta.totalPages ?? 1} · {meta.total ?? 0} total
-                  {isFetching ? " · refreshing…" : ""}
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={(meta.page ?? 1) <= 1}
-                    className="px-3 py-1 text-xs rounded-input border border-divider disabled:opacity-40 hover:bg-surface-variant"
-                  >
-                    Prev
-                  </button>
-                  <button
-                    onClick={() => setPage((p) => p + 1)}
-                    disabled={(meta.page ?? 1) >= (meta.totalPages ?? 1)}
-                    className="px-3 py-1 text-xs rounded-input border border-divider disabled:opacity-40 hover:bg-surface-variant"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
+          <ul className="divide-y divide-divider">
+            {rows.map((o) => (
+              <OrderRow key={o.id} order={o} canWrite={canWrite} picking={picking} picked={picked.has(o.id)} onPick={() => pick(o.id)} />
+            ))}
+          </ul>
         )}
+        <Pager meta={orders.data?.meta} onPage={setPage} />
       </div>
 
       <ModalWrapper
-        open={bulkModalOpen}
-        onClose={() => setBulkModalOpen(false)}
-        title={`Update ${selectedIds.size} order${selectedIds.size === 1 ? "" : "s"}`}
+        open={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        title={`Change ${picked.size} order${picked.size === 1 ? "" : "s"}`}
         width="max-w-md"
         footer={
           <>
             <button
-              onClick={() => setBulkModalOpen(false)}
+              type="button"
+              onClick={() => setBulkOpen(false)}
               className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant"
             >
               Cancel
             </button>
             <button
-              onClick={submitBulk}
+              type="button"
+              onClick={saveBulk}
               disabled={bulk.isPending}
-              className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 disabled:opacity-60"
+              className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 disabled:opacity-60"
             >
-              {bulk.isPending ? "Updating…" : "Confirm Update"}
+              {bulk.isPending ? "Saving…" : "Change them"}
             </button>
           </>
         }
       >
-        <div className="space-y-4">
-          <div>
-            <label className="text-xs font-medium text-text-secondary mb-1 block">
-              New Status
-            </label>
-            <select
-              value={bulkStatus}
-              onChange={(e) => setBulkStatus(e.target.value as AdminOrderStatus)}
-              className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary w-full focus:outline-none focus:border-primary"
-            >
-              {ADMIN_ORDER_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="text-xs font-medium text-text-secondary mb-1 block">
-              Note (optional)
-            </label>
-            <textarea
-              value={bulkNote}
-              onChange={(e) => setBulkNote(e.target.value)}
-              rows={3}
-              placeholder="Internal note to attach to each timeline entry"
-              className="bg-surface-variant border border-divider rounded-input p-3 text-sm text-text-primary w-full focus:outline-none focus:border-primary"
-            />
-          </div>
-          <p className="text-xs text-text-tertiary">
-            Calls <span className="font-mono">POST /v1/admin/orders/bulk-status</span>.
-            Delivered orders cannot be reverted; any failures are reported in the result.
-          </p>
-        </div>
+        <label className="block">
+          <span className="block text-text-secondary text-sm font-medium mb-2">Change them all to</span>
+          <select
+            value={bulkStatus}
+            onChange={(e) => setBulkStatus(e.target.value as AdminOrderStatus)}
+            className="bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary w-full focus:outline-none focus:border-primary"
+          >
+            {ADMIN_ORDER_STATUSES.filter((s) => s !== "Return Requested").map((s) => (
+              <option key={s} value={s}>
+                {statusWords(s)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-text-secondary text-sm mt-4">
+          {bulkStatus === "Cancelled"
+            ? "Orders paid online are refunded in full, and the items go back into stock."
+            : "Each customer gets a message about it."}
+        </p>
       </ModalWrapper>
     </div>
+  );
+}
+
+export default function OrdersPage() {
+  // useSearchParams needs a Suspense boundary in the app router.
+  return (
+    <Suspense fallback={null}>
+      <OrdersList />
+    </Suspense>
   );
 }

@@ -31,7 +31,7 @@ function CategoryToggle({ cat, disabled }: { cat: AdminCategory; disabled?: bool
       await update.mutateAsync({ active: next });
       toast.success(`${cat.name} is now ${next ? "visible" : "hidden"} on the app`);
     } catch (err) {
-      toast.error((err as Error).message || "Couldn't change visibility");
+      toast.error((err as Error).message || "Couldn't save. Try again.");
     }
   };
   return (
@@ -62,7 +62,7 @@ function SubcategoryToggle({
     try {
       await toggle.mutateAsync({ parentId, id: sub.id, active: next });
     } catch (err) {
-      toast.error((err as Error).message || "Couldn't change visibility");
+      toast.error((err as Error).message || "Couldn't save. Try again.");
     }
   };
   return (
@@ -125,7 +125,7 @@ export default function CategoriesPage() {
     orderedIds.splice(toIdx, 0, orderedIds.splice(fromIdx, 1)[0]);
     try {
       await reorder.mutateAsync(orderedIds);
-      toast.success("Order saved");
+      toast.success("Saved in this order");
     } catch (err) {
       toast.error((err as Error).message || "Couldn't save the new order");
     }
@@ -142,7 +142,7 @@ export default function CategoriesPage() {
       }
       toast.success(`Deleted ${target.name}`);
     } catch (err) {
-      toast.error((err as Error).message || "Delete failed", { duration: 6000 });
+      toast.error((err as Error).message || "Couldn't delete it", { duration: 6000 });
     } finally {
       setToDelete(null);
     }
@@ -173,28 +173,28 @@ export default function CategoriesPage() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between -mt-2">
         <p className="text-text-secondary text-[12.5px]">
-          {list.length} parent categories · {totalSubs} subcategories total
+          {list.length} categories, with {totalSubs} smaller ones inside
         </p>
         {canWrite && (
           <button
             onClick={() => openModal(null)}
-            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 transition-colors flex items-center gap-2"
+            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 transition-colors flex items-center gap-2"
           >
             <Plus className="w-3.5 h-3.5" />
-            Add Category
+            Add a category
           </button>
         )}
       </div>
 
-      <div className="grid grid-cols-5 gap-4">
-        <div className="col-span-2 bg-surface rounded-card shadow-card overflow-hidden">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+        <div className="lg:col-span-2 bg-surface rounded-card shadow-card overflow-hidden">
           <div className="px-5 py-4 flex items-center justify-between border-b border-divider">
             <div>
               <p className="text-[15px] font-semibold text-text-primary">
-                Parent Categories <span className="text-text-tertiary font-normal">({list.length})</span>
+                Categories <span className="text-text-tertiary font-normal">({list.length})</span>
               </p>
-              <p className="text-[11.5px] text-text-tertiary mt-0.5">
-                {canWrite ? "Drag to reorder · " : ""}Click to view subcategories
+              <p className="text-xs text-text-tertiary mt-0.5">
+                {canWrite ? "Drag to change the order. " : ""}Tap one to see what is inside.
               </p>
             </div>
             {reorder.isPending ? (
@@ -207,7 +207,7 @@ export default function CategoriesPage() {
             {list.length === 0 ? (
               <EmptyState
                 title="No categories yet"
-                description={canWrite ? "Add your first category to start listing products." : undefined}
+                description={canWrite ? "Add your first one, then put products in it." : undefined}
               />
             ) : (
               list.map((cat) => {
@@ -231,32 +231,32 @@ export default function CategoriesPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-[13.5px] font-medium text-text-primary truncate">{cat.name}</p>
-                      <p className="text-[11.5px] text-text-tertiary">
-                        {cat.subcategories.length} subcategories · {cat.productCount} products
+                      <p className="text-xs text-text-tertiary">
+                        {cat.productCount} product{cat.productCount === 1 ? "" : "s"}{cat.subcategories.length > 0 ? ` · ${cat.subcategories.length} inside` : ""}
                       </p>
                     </div>
                     <CategoryToggle cat={cat} disabled={!canWrite} />
                     {canWrite && (
                       <>
                         <button
-                          title="Edit category"
+                          title="Change it"
                           onClick={(e) => {
                             e.stopPropagation();
                             openModal({ id: cat.id, name: cat.name, slug: cat.slug, type: "parent", active: cat.active });
                           }}
-                          className="w-7 h-7 rounded-md hover:bg-surface-variant text-text-tertiary flex items-center justify-center"
+                          className="w-11 h-11 rounded-md hover:bg-surface-variant text-text-tertiary flex items-center justify-center"
                         >
-                          <Edit className="w-3.5 h-3.5" />
+                          <Edit className="w-4 h-4" />
                         </button>
                         <button
-                          title="Delete category"
+                          title="Delete it"
                           onClick={(e) => {
                             e.stopPropagation();
                             setToDelete({ id: cat.id, name: cat.name });
                           }}
-                          className="w-7 h-7 rounded-md hover:bg-error-surface text-error flex items-center justify-center"
+                          className="w-11 h-11 rounded-md hover:bg-error-surface text-error flex items-center justify-center"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </>
                     )}
@@ -267,10 +267,10 @@ export default function CategoriesPage() {
           </div>
         </div>
 
-        <div className="col-span-3 bg-surface rounded-card shadow-card overflow-hidden">
+        <div className="lg:col-span-3 bg-surface rounded-card shadow-card overflow-hidden">
           <div className="px-5 py-4 flex items-center justify-between border-b border-divider">
             <div>
-              <p className="text-[11px] text-text-tertiary font-medium tracking-wider uppercase">Subcategories under</p>
+              <p className="text-xs text-text-tertiary font-medium tracking-wider uppercase">Inside</p>
               <p className="text-[15px] font-semibold text-text-primary mt-0.5">
                 {selectedCategory?.name ?? "—"}{" "}
                 <span className="text-text-tertiary font-normal">({selectedCategory?.subcategories.length ?? 0})</span>
@@ -281,10 +281,10 @@ export default function CategoriesPage() {
                 onClick={() =>
                   openModal({ name: "", type: "subcategory", parentId: selectedCategory.id }, selectedCategory.id)
                 }
-                className="border border-primary text-primary font-medium text-sm rounded-button h-9 px-3 hover:bg-primary-surface flex items-center gap-1.5"
+                className="border border-primary text-primary font-medium text-sm rounded-button h-11 px-3 hover:bg-primary-surface flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add Subcategory
+                Add one inside
               </button>
             )}
           </div>
@@ -302,34 +302,31 @@ export default function CategoriesPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-[13.5px] font-medium text-text-primary truncate">{sub.name}</p>
-                    <p className="text-[11.5px] text-text-tertiary mt-0.5">
-                      {sub.productCount ?? 0} products{sub.active === false ? " · hidden" : ""}
+                    <p className="text-xs text-text-tertiary mt-0.5">
+                      {sub.productCount ?? 0} product{sub.productCount === 1 ? "" : "s"}{sub.active === false ? " · hidden" : ""}
                     </p>
                   </div>
-                  <span className="px-2 py-0.5 bg-surface-variant text-text-secondary rounded-pill text-[11px] font-mono">
-                    /{sub.slug}
-                  </span>
                   <SubcategoryToggle parentId={selectedCategory.id} sub={sub} disabled={!canWrite} />
                   {canWrite && (
                     <>
                       <button
-                        title="Edit subcategory"
+                        title="Change it"
                         onClick={() =>
                           openModal(
                             { id: sub.id, name: sub.name, slug: sub.slug, type: "subcategory", parentId: selectedCategory.id },
                             selectedCategory.id,
                           )
                         }
-                        className="w-7 h-7 rounded-md hover:bg-surface-variant text-text-tertiary flex items-center justify-center"
+                        className="w-11 h-11 rounded-md hover:bg-surface-variant text-text-tertiary flex items-center justify-center"
                       >
-                        <Edit className="w-3.5 h-3.5" />
+                        <Edit className="w-4 h-4" />
                       </button>
                       <button
-                        title="Delete subcategory"
+                        title="Delete it"
                         onClick={() => setToDelete({ id: sub.id, name: sub.name, parentId: selectedCategory.id })}
-                        className="w-7 h-7 rounded-md hover:bg-error-surface text-error flex items-center justify-center"
+                        className="w-11 h-11 rounded-md hover:bg-error-surface text-error flex items-center justify-center"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </>
                   )}
@@ -338,11 +335,11 @@ export default function CategoriesPage() {
             </div>
           ) : selectedCategory ? (
             <div className="flex flex-col items-center justify-center h-[200px] gap-2">
-              <p className="text-sm text-text-secondary font-medium">No subcategories yet</p>
-              {canWrite && <p className="text-xs text-text-tertiary">Click &ldquo;Add Subcategory&rdquo; above</p>}
+              <p className="text-sm text-text-secondary font-medium">Nothing inside yet</p>
+              {canWrite && <p className="text-xs text-text-tertiary">For example Notebooks inside School Stationery. You don&apos;t have to.</p>}
             </div>
           ) : (
-            <EmptyState title="Select a category" description="Pick a parent on the left to see its subcategories." />
+            <EmptyState title="Tap a category to see what is inside" />
           )}
         </div>
       </div>
@@ -360,7 +357,7 @@ export default function CategoriesPage() {
         onClose={() => setToDelete(null)}
         onConfirm={handleConfirmDelete}
         itemName={toDelete?.name ?? ""}
-        itemType={toDelete?.parentId ? "subcategory" : "category"}
+        itemType="category"
       />
     </div>
   );

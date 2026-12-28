@@ -18,6 +18,7 @@ import {
   useUpdateBanner,
 } from "@/lib/api/banners";
 import { uploadImage } from "@/lib/api/uploads";
+import { useAdminCategories } from "@/lib/api/categories";
 import { formatDate } from "@/lib/utils/date";
 import { Switch } from "@/components/shared/switch";
 
@@ -42,11 +43,21 @@ function toDateInput(iso?: string | null): string {
 const startOfDay = (day: string) => new Date(`${day}T00:00:00`).toISOString();
 const endOfDay = (day: string) => new Date(`${day}T23:59:59.999`).toISOString();
 
+/** Pages of the app a banner can open. The addresses are the app's own. */
+const OPENS = [
+  { v: "", label: "Nothing" },
+  { v: "/offers", label: "Offers" },
+  { v: "/products", label: "All products" },
+];
+
+/** The same address the app's own category page uses. */
+const categoryLink = (c: { id: string; name: string }) => `/products?category=${c.id}&title=${encodeURIComponent(c.name)}`;
+
 const PLACEMENT_LABEL: Record<BannerPlacement, string> = {
-  home_hero: "Home Hero",
-  home_promo: "Home Promo Tiles (not shown in app yet)",
-  offers: "Offers Page (push only — not shown in app yet)",
-  category_feature: "Category Feature (not shown in app yet)",
+  home_hero: "Top of the home page",
+  home_promo: "Home page tiles (not in the app yet)",
+  offers: "Offers page (not in the app yet)",
+  category_feature: "Category page (not in the app yet)",
 };
 
 function BannerToggle({ banner }: { banner: AdminBanner }) {
@@ -78,6 +89,7 @@ function BannerModal({
   const [ctaText, setCtaText] = useState("");
   const [ctaUrl, setCtaUrl] = useState("");
   const [placement, setPlacement] = useState<BannerPlacement>("home_hero");
+  const categories = useAdminCategories();
   const [active, setActive] = useState(true);
   const [isDefault, setIsDefault] = useState(false);
   const [startsAt, setStartsAt] = useState("");
@@ -107,9 +119,9 @@ function BannerModal({
     try {
       const uploaded = await uploadImage(file, "banner");
       setImageUrl(uploaded.url);
-      toast.success("Image uploaded");
+      toast.success("Picture added");
     } catch (err) {
-      toast.error((err as Error).message || "Upload failed");
+      toast.error((err as Error).message || "Couldn't upload the picture");
     } finally {
       setUploading(false);
     }
@@ -117,15 +129,15 @@ function BannerModal({
 
   const handleSave = async () => {
     if (!title.trim()) {
-      toast.error("Title is required");
+      toast.error("Write the heading");
       return;
     }
     if (startsAt && expiresAt && expiresAt < startsAt) {
-      toast.error("The end date can't be before the start date");
+      toast.error("The end is before the start");
       return;
     }
     if (uploading) {
-      toast.error("Wait for the image to finish uploading");
+      toast.error("The picture is still uploading");
       return;
     }
     const draft: BannerDraft = {
@@ -147,14 +159,14 @@ function BannerModal({
     try {
       if (editing) {
         await update.mutateAsync(draft);
-        toast.success("Banner updated");
+        toast.success("Saved");
       } else {
         await create.mutateAsync(draft);
-        toast.success("Banner created");
+        toast.success("Banner added");
       }
       onClose();
     } catch (err) {
-      toast.error((err as Error).message || "Save failed");
+      toast.error((err as Error).message || "Couldn't save. Try again.");
     }
   };
 
@@ -166,7 +178,7 @@ function BannerModal({
     <ModalWrapper
       open={open}
       onClose={onClose}
-      title={editing ? "Edit Banner" : "Add Banner"}
+      title={editing ? "Edit Banner" : "Add a banner"}
       width="max-w-lg"
       footer={
         <>
@@ -189,7 +201,7 @@ function BannerModal({
       <div className="space-y-4">
         <div>
           <label className="block text-xs font-medium text-text-secondary mb-1.5">
-            Banner Image <span className="text-text-tertiary font-normal">(optional)</span>
+            Picture <span className="text-text-tertiary font-normal">(optional)</span>
           </label>
           {imageUrl ? (
             <div className="relative rounded-input overflow-hidden bg-surface-variant aspect-[3/1] mb-2">
@@ -215,27 +227,27 @@ function BannerModal({
               <ImageIcon className="w-5 h-5 text-text-tertiary mx-auto" />
             )}
             <p className="text-xs text-text-secondary mt-2">
-              {uploading ? "Uploading…" : imageUrl ? "Replace image" : "Click to upload"}
+              {uploading ? "Uploading…" : imageUrl ? "Choose another picture" : "Choose a picture"}
             </p>
           </label>
-          <input
-            value={imageUrl}
-            onChange={(e) => setImageUrl(e.target.value)}
-            placeholder="Or paste image URL"
-            className={inputCls + " mt-2"}
-          />
+          {imageUrl && !uploading && (
+            <button type="button" onClick={() => setImageUrl("")} className="mt-1 h-11 text-sm font-medium text-error hover:underline">
+              Remove the picture
+            </button>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
-              Title <span className="text-error">*</span>
+              Heading
             </label>
             <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
           </div>
-          <div>
+          {/* The app shows only the top of the home page; the rest is for banners made earlier. */}
+          <div className={placement === "home_hero" ? "hidden" : undefined}>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
-              Placement
+              Where in the app?
             </label>
             <select
               value={placement}
@@ -253,7 +265,7 @@ function BannerModal({
 
         <div>
           <label className="block text-xs font-medium text-text-secondary mb-1.5">
-            Subtitle (optional)
+            Second line (optional)
           </label>
           <input
             value={subtitle}
@@ -263,10 +275,10 @@ function BannerModal({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
-              CTA Text
+              Words on the button
             </label>
             <input
               value={ctaText}
@@ -278,19 +290,28 @@ function BannerModal({
           </div>
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
-              CTA URL
+              What opens when they tap it?
             </label>
-            <input
-              value={ctaUrl}
-              maxLength={500}
-              onChange={(e) => setCtaUrl(e.target.value)}
-              placeholder="/products/123"
-              className={inputCls}
-            />
+            <select value={ctaUrl} onChange={(e) => setCtaUrl(e.target.value)} className={inputCls}>
+              {OPENS.map((o) => (
+                <option key={o.v} value={o.v}>
+                  {o.label}
+                </option>
+              ))}
+              {(categories.data ?? []).map((c) => (
+                <option key={c.id} value={categoryLink(c)}>
+                  {c.name}
+                </option>
+              ))}
+              {/* Set some other way: keep it unless they choose another. */}
+              {!OPENS.some((o) => o.v === ctaUrl) && !(categories.data ?? []).some((c) => categoryLink(c) === ctaUrl) && (
+                <option value={ctaUrl}>As it is now ({ctaUrl})</option>
+              )}
+            </select>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
               Starts on (optional)
@@ -314,24 +335,24 @@ function BannerModal({
             />
           </div>
         </div>
-        <p className="text-[11px] text-text-tertiary -mt-1">
-          Leave both empty to run from now until you switch it off. A banner
-          with an end date disappears on its own and the default comes back.
+        <p className="text-xs text-text-tertiary -mt-1">
+          Leave both empty to show it until you turn it off. With an end date it
+          goes away by itself, and your usual banner comes back.
         </p>
 
         <label className="flex items-center justify-between cursor-pointer pt-2 border-t border-divider">
           <span className="text-sm font-medium text-text-primary">
-            Default banner
-            <span className="block text-[11px] font-normal text-text-tertiary">
-              Shown only while no campaign is running in this slot.
+            This is my usual banner
+            <span className="block text-xs font-normal text-text-tertiary">
+              Shown when no other banner is running here.
             </span>
           </span>
-          <Switch checked={isDefault} onChange={setIsDefault} label="Default banner" />
+          <Switch checked={isDefault} onChange={setIsDefault} label="This is my usual banner" />
         </label>
 
         <label className="flex items-center justify-between cursor-pointer pt-2 border-t border-divider">
-          <span className="text-sm font-medium text-text-primary">Active</span>
-          <Switch checked={active} onChange={setActive} label="Active" />
+          <span className="text-sm font-medium text-text-primary">Show it in the app</span>
+          <Switch checked={active} onChange={setActive} label="Show it in the app" />
         </label>
       </div>
     </ModalWrapper>
@@ -361,9 +382,9 @@ export default function BannersPage() {
     setDragId(null);
     try {
       await reorder.mutateAsync(ids);
-      toast.success("Order saved");
+      toast.success("Saved in this order");
     } catch (err) {
-      toast.error((err as Error).message || "Failed to reorder");
+      toast.error((err as Error).message || "Couldn't save the order");
     }
   };
 
@@ -374,7 +395,7 @@ export default function BannersPage() {
       toast.success(`Deleted ${toDelete.title}`);
       setToDelete(null);
     } catch (err) {
-      toast.error((err as Error).message || "Delete failed");
+      toast.error((err as Error).message || "Couldn't delete it");
     }
   };
 
@@ -389,10 +410,10 @@ export default function BannersPage() {
             setEditing(null);
             setModalOpen(true);
           }}
-          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 flex items-center gap-2"
+          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 flex items-center gap-2"
         >
           <Plus className="w-3.5 h-3.5" />
-          Add Banner
+          Add a banner
         </button>
       </div>
 
@@ -405,7 +426,7 @@ export default function BannersPage() {
           <EmptyState
             icon={ImageIcon}
             title="No banners yet"
-            description="Add hero, category or checkout banners for the customer app."
+            description="A big picture on the app's home page, for an offer or a season."
           />
         </div>
       ) : (
@@ -442,13 +463,13 @@ export default function BannersPage() {
                       </p>
                     )}
                     <span className="mt-1 text-[10px] uppercase tracking-wide text-text-tertiary">
-                      Text banner
+                      No picture
                     </span>
                   </div>
                 )}
                 {banner.isDefault && (
                   <span className="absolute top-2 right-2 text-[10px] font-semibold bg-black/55 text-white rounded px-1.5 py-0.5">
-                    DEFAULT
+                    Usual one
                   </span>
                 )}
                 <GripVertical className="absolute top-2 left-2 w-4 h-4 text-white/80 bg-black/30 rounded p-0.5 cursor-grab" />
@@ -466,10 +487,10 @@ export default function BannersPage() {
                   <BannerToggle banner={banner} />
                 </div>
                 {(banner.startsAt || banner.expiresAt) && (
-                  <p className="text-[11px] text-text-tertiary mt-2">
+                  <p className="text-xs text-text-tertiary mt-2">
                     {banner.startsAt ? formatDate(banner.startsAt) : "Active"}
                     {" → "}
-                    {banner.expiresAt ? formatDate(banner.expiresAt) : "No end"}
+                    {banner.expiresAt ? formatDate(banner.expiresAt) : "until you turn it off"}
                   </p>
                 )}
                 <div className="flex gap-2 mt-3 pt-3 border-t border-divider">
@@ -478,14 +499,14 @@ export default function BannersPage() {
                       setEditing(banner);
                       setModalOpen(true);
                     }}
-                    className="flex-1 text-xs text-text-secondary border border-divider rounded-button h-9 hover:bg-surface-variant flex items-center justify-center gap-1"
+                    className="flex-1 text-sm text-text-primary border border-divider rounded-button h-11 hover:bg-surface-variant flex items-center justify-center gap-1"
                   >
                     <Edit className="w-3.5 h-3.5" />
                     Edit
                   </button>
                   <button
                     onClick={() => setToDelete(banner)}
-                    className="text-error border border-error/30 rounded-button h-9 px-3 hover:bg-error-surface flex items-center"
+                    className="text-error border border-error/30 rounded-button h-11 px-4 hover:bg-error-surface flex items-center"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

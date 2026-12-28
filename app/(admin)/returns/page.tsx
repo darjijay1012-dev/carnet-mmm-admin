@@ -15,21 +15,21 @@ import { formatINR } from "@/lib/utils/currency";
 
 const STATUS_TABS: { v: ReturnStatus | "all"; label: string }[] = [
   { v: "all", label: "All" },
-  { v: "requested", label: "Pending" },
-  { v: "approved", label: "Approved / Pickup" },
-  { v: "picked", label: "Picked Up" },
-  { v: "item_received", label: "Item Received" },
-  { v: "received", label: "Refund Initiated" },
-  { v: "refunded", label: "Refunded" },
-  { v: "rejected", label: "Rejected" },
+  { v: "requested", label: "To answer" },
+  { v: "approved", label: "To pick up" },
+  { v: "picked", label: "Picked up" },
+  { v: "item_received", label: "Item is back" },
+  { v: "received", label: "Refund on the way" },
+  { v: "refunded", label: "Paid back" },
+  { v: "rejected", label: "Said no" },
 ];
 
 /** What needs doing next, shown in the row so the list works as a to-do list. */
 function nextStep(r: AdminReturnRow): string | null {
-  if (r.status === "requested") return "Review";
-  if (r.status === "approved" && !r.pickup?.awb) return "Arrange pickup";
-  if (r.status === "item_received") return "Refund";
-  if (r.refund?.status === "failed") return "Refund failed";
+  if (r.status === "requested") return "Say yes or no";
+  if (r.status === "approved" && !r.pickup?.awb) return "Book the pickup";
+  if (r.status === "item_received") return "Pay them back";
+  if (r.refund?.status === "failed") return "Refund did not go through";
   return null;
 }
 
@@ -67,7 +67,6 @@ function ReturnsPageInner() {
       cell: ({ row }) => (
         <div>
           <span className="text-primary font-semibold text-sm">{row.original.orderNumber}</span>
-          <p className="text-text-tertiary text-[11px] font-mono">{row.original.id}</p>
         </div>
       ),
     },
@@ -83,12 +82,12 @@ function ReturnsPageInner() {
     },
     {
       id: "pickup",
-      header: "Return AWB",
+      header: "Tracking number",
       cell: ({ row }) =>
         row.original.pickup?.awb ? (
           <div>
             <span className="text-text-primary font-mono text-xs">{row.original.pickup.awb}</span>
-            <p className="text-text-tertiary text-[11px]">{row.original.pickup.courierLabel}</p>
+            <p className="text-text-tertiary text-xs">{row.original.pickup.courierLabel}</p>
           </div>
         ) : (
           <span className="text-text-tertiary text-sm">—</span>
@@ -96,17 +95,17 @@ function ReturnsPageInner() {
     },
     {
       accessorKey: "refundAmount",
-      header: "Refund",
+      header: "Pay back",
       cell: ({ row }) => (
         <div>
           <span className="text-text-primary font-semibold text-sm">{formatINR(row.original.refundAmount ?? 0)}</span>
-          <p className="text-text-tertiary text-[11px]">{row.original.paymentMethod === "cod" ? "COD · manual" : "Razorpay"}</p>
+          <p className="text-text-tertiary text-xs">{row.original.paymentMethod === "cod" ? "You pay by UPI or cash" : "Goes back online"}</p>
         </div>
       ),
     },
     {
       accessorKey: "requestedAt",
-      header: "Requested",
+      header: "Asked on",
       cell: ({ row }) => <span className="text-text-secondary text-sm">{formatDate(row.original.requestedAt)}</span>,
     },
     {
@@ -117,7 +116,7 @@ function ReturnsPageInner() {
         return (
           <div className="flex flex-col items-start gap-1">
             <StatusChip status={row.original.statusLabel} />
-            {step && <span className="text-[11px] font-medium text-accent-dark">→ {step}</span>}
+            {step && <span className="text-xs font-medium text-accent-dark">→ {step}</span>}
           </div>
         );
       },
@@ -129,9 +128,9 @@ function ReturnsPageInner() {
       cell: ({ row }) => (
         <button
           onClick={() => open(row.original.id)}
-          className="border border-divider text-text-primary text-xs font-medium rounded-button h-8 px-3 hover:bg-surface-variant"
+          className="border border-divider text-text-primary text-sm font-medium rounded-button h-11 px-4 hover:bg-surface-variant"
         >
-          Manage
+          Open
         </button>
       ),
     },
@@ -149,7 +148,7 @@ function ReturnsPageInner() {
                 setStatus(t.v);
                 setPage(1);
               }}
-              className={`px-3 py-1.5 rounded-pill text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`h-11 px-4 rounded-pill text-sm font-medium whitespace-nowrap transition-colors ${
                 active ? "bg-primary text-white" : "bg-surface text-text-primary border border-divider"
               }`}
             >
@@ -158,7 +157,7 @@ function ReturnsPageInner() {
           );
         })}
         <SearchInput
-          placeholder="Search return ID, order, customer…"
+          placeholder="Search by order or customer"
           value={search}
           onChange={(v) => {
             setSearch(v);
@@ -182,8 +181,7 @@ function ReturnsPageInner() {
               onRetry={() => refetch()}
               columns={columns}
               data={rows}
-              emptyTitle="No return requests"
-              emptyDescription="Try a different filter"
+              emptyTitle="No returns here"
             />
             {meta && (meta.totalPages ?? 1) > 1 && (
               <div className="flex items-center justify-between px-4 py-3 border-t border-divider">

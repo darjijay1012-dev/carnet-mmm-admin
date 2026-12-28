@@ -11,20 +11,53 @@ import { createWithSlug } from "./create-with-slug";
 import { toApiStatus } from "./status-param";
 
 export interface AdminProductVariant {
-  /** Set by the server. Send it back when saving, or the colour becomes a new one. */
+  /** Set by the server. Send it back when saving, or it becomes a new one. */
   id?: string;
-  /** "color" = one of the colours the product comes in. */
+  /** "option" = one combination of the product's choices ("color": an older, colours-only kind). */
   type: string;
-  /** The colour's name. */
-  value: string;
+  /** Its name, "A4 · Single line · Red". Worked out by the server from `options`. */
+  value?: string;
+  /** Which combination: { size: "A4", lines: "Single line", color: "Red" }. */
+  options?: Record<string, string> | null;
   priceOffset?: number;
   /** null when saving = the product's sale price. */
   salePrice?: number | null;
+  mrp?: number | null;
   stock: number;
   sku?: string | null;
-  /** "#RRGGBB" */
   colorHex?: string | null;
   images?: string[];
+}
+
+/** Size, Lines, Colour… and what there is of each. One value is a fact, more are a choice. */
+export interface AdminOptionGroup {
+  key: string;
+  label: string;
+  /** How the customer picks it; older backends don't say. */
+  style?: "buttons" | "colors" | "list" | "photos" | null;
+  note?: string;
+  values: { value: string; hex?: string | null; images?: string[] }[];
+}
+
+/** Something the customer writes, e.g. "Name to print". */
+export interface AdminTextField {
+  key: string;
+  label: string;
+  note?: string;
+  required: boolean;
+  max: number;
+}
+
+/** A choice the shop made up for some product, offered again for the next. */
+export interface AdminOwnChoice {
+  label: string;
+  style: "buttons" | "colors" | "list" | "photos" | "text";
+  note?: string;
+  values: { value: string; hex?: string | null; images?: string[] }[];
+  required?: boolean;
+  max?: number;
+  /** The kinds of item (book, pen…) it was made for; not sent by older backends. */
+  kinds?: string[];
 }
 
 export interface AdminProduct {
@@ -41,7 +74,7 @@ export interface AdminProduct {
   description?: string;
   mrp: number;
   salePrice: number;
-  /** For a product in colours: all of them together. */
+  /** For a product with sizes or colours: all of them together. */
   stock: number;
   lowStockThreshold: number;
   /** Per unit, kg. null = the store's default weight (Settings → Shipping). */
@@ -57,7 +90,11 @@ export interface AdminProduct {
   images: string[];
   tags: string[];
   slug: string;
-  hasColors: boolean;
+  /** book, pen, paper, art, other: which choices the form offers. */
+  kind?: string | null;
+  optionGroups?: AdminOptionGroup[];
+  textFields?: AdminTextField[];
+  hasChoices?: boolean;
   variants: AdminProductVariant[];
   lastRestocked?: string | null;
 }
@@ -91,6 +128,15 @@ export function useLowStockProducts() {
     queryKey: ["admin", "products", "low-stock"],
     queryFn: () => get<AdminProduct[]>("/admin/products/low-stock"),
     refetchInterval: 60_000,
+  });
+}
+
+/** Nothing (an older backend, a hiccup) just means nothing is offered. */
+export function useOwnChoices() {
+  return useQuery({
+    queryKey: ["admin", "products", "own-choices"],
+    queryFn: () => get<AdminOwnChoice[]>("/admin/products/own-choices").catch((): AdminOwnChoice[] => []),
+    staleTime: 60_000,
   });
 }
 
@@ -150,6 +196,9 @@ export interface ProductDraft {
   imageUrl?: string;
   images?: string[];
   tags?: string[];
+  kind?: string | null;
+  optionGroups?: AdminOptionGroup[];
+  textFields?: AdminTextField[];
   variants?: AdminProductVariant[];
 }
 

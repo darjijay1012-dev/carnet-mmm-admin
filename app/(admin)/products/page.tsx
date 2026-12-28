@@ -2,13 +2,18 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ColumnDef } from "@tanstack/react-table";
-import { Plus, Upload, Download, Edit, Trash2, AlertTriangle, Copy, Loader2, FileSpreadsheet } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, ChevronRight, Copy, Download, FileSpreadsheet, ImageIcon, Loader2, Plus, Trash2, Upload } from "lucide-react";
 import toast from "react-hot-toast";
 
-import { SearchInput } from "@/components/shared/search-input";
-import { DataTable } from "@/components/shared/data-table";
+import { ProductImportModal } from "@/components/features/products/product-import-modal";
 import { ConfirmDeleteModal } from "@/components/shared/confirm-delete-modal";
+import { EmptyState } from "@/components/shared/empty-state";
+import { MoreMenu } from "@/components/shared/more-menu";
+import { Pager } from "@/components/shared/pager";
+import { QueryError } from "@/components/shared/query-error";
+import { SearchInput } from "@/components/shared/search-input";
+import { Switch } from "@/components/shared/switch";
 import { useAdminCategories } from "@/lib/api/categories";
 import {
   AdminProduct,
@@ -19,52 +24,77 @@ import {
   useLowStockProducts,
   useUpdateProduct,
 } from "@/lib/api/products";
-import { formatINR } from "@/lib/utils/currency";
-import { Switch } from "@/components/shared/switch";
 import { useCan } from "@/lib/hooks/use-can";
-import { ProductImportModal } from "@/components/features/products/product-import-modal";
+import { cn } from "@/lib/utils/cn";
+import { formatINR } from "@/lib/utils/currency";
 import { buildProductTemplate, downloadText } from "@/lib/utils/product-csv";
 
-function StockBadge({ stock, threshold }: { stock: number; threshold: number }) {
-  if (stock === 0)
-    return (
-      <span className="inline-flex items-center rounded-pill px-2.5 py-0.5 text-xs font-medium bg-error-surface text-error">
-        Out of Stock
-      </span>
-    );
-  if (stock <= threshold)
-    return (
-      <span className="inline-flex items-center rounded-pill px-2.5 py-0.5 text-xs font-medium bg-warning-surface text-warning">
-        Low · {stock}
-      </span>
-    );
+function StockText({ stock, threshold }: { stock: number; threshold: number }) {
+  if (stock === 0) return <span className="text-error text-sm font-medium">Sold out</span>;
   return (
-    <span className="inline-flex items-center rounded-pill px-2.5 py-0.5 text-xs font-medium bg-success-surface text-success">
-      {stock}
+    <span className={cn("text-sm", stock <= threshold ? "text-accent-dark font-medium" : "text-text-primary")}>
+      {stock <= threshold ? `Only ${stock} left` : `${stock} in stock`}
     </span>
   );
 }
 
-function StatusToggle({ product, disabled }: { product: AdminProduct; disabled?: boolean }) {
+function ShownSwitch({ product, disabled }: { product: AdminProduct; disabled?: boolean }) {
   const update = useUpdateProduct(product.id);
-  const isActive = product.status === "Active";
+  const shown = product.status === "Active";
 
-  const onToggle = async () => {
-    const next = isActive ? "Draft" : "Active";
+  const toggle = async () => {
     try {
-      await update.mutateAsync({ status: next });
-      toast.success(`${product.name} → ${next}`);
+      await update.mutateAsync({ status: shown ? "Draft" : "Active" });
+      toast.success(shown ? `${product.name} is hidden from the app` : `${product.name} is in the app`);
     } catch (err) {
-      toast.error((err as Error).message || "Failed to update");
+      toast.error((err as Error).message || "Couldn't save. Try again.");
     }
   };
 
   return (
-    <Switch checked={isActive} onChange={() => onToggle()} disabled={disabled || update.isPending} label="Product active" title={isActive ? "Deactivate product" : "Activate product"} />
+    <span className="flex items-center gap-2">
+      <Switch
+        checked={shown}
+        onChange={() => toggle()}
+        disabled={disabled || update.isPending}
+        label={`Show ${product.name} in the app`}
+        title={shown ? "Hide it from the app" : "Show it in the app"}
+      />
+      <span className="text-sm text-text-secondary whitespace-nowrap">{shown ? "In the app" : "Hidden"}</span>
+    </span>
+  );
+}
+
+/** "A4, A5 · Single line, Double line" and colour dots: what it comes in, at a glance. */
+function ChoicesLine({ product }: { product: AdminProduct }) {
+  const groups = product.optionGroups ?? [];
+  if (!groups.length) return null;
+  const colours = groups.find((g) => g.key === "color")?.values ?? [];
+  const words = groups
+    .filter((g) => g.key !== "color")
+    .map((g) => (g.values.length > 3 ? `${g.values.length} ${g.label.toLowerCase()}` : g.values.map((v) => v.value).join(", ")))
+    .join(" · ");
+  return (
+    <span className="flex items-center gap-1.5 mt-0.5 text-text-secondary text-xs">
+      {words}
+      {colours.length > 0 && (
+        <span className="inline-flex gap-1">
+          {colours.slice(0, 6).map((c) => (
+            <span
+              key={c.value}
+              title={c.value}
+              className="w-3 h-3 rounded-full border border-black/10"
+              style={{ backgroundColor: c.hex ?? "#8A8F9C" }}
+            />
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
 
 export default function ProductsPage() {
+  const router = useRouter();
   const { can } = useCan();
   const canWrite = can("products:write");
   const canDelete = can("products:delete");
@@ -112,9 +142,10 @@ export default function ProductsPage() {
   const handleDuplicate = async (p: AdminProduct) => {
     try {
       const copy = await duplicate.mutateAsync(p.id);
-      toast.success(`Duplicated as ${copy.name}`);
+      toast.success("Copied. Change what is different, then show it in the app.");
+      router.push(`/products/${copy.id}`);
     } catch (err) {
-      toast.error((err as Error).message || "Duplicate failed");
+      toast.error((err as Error).message || "Couldn't copy it");
     }
   };
 
@@ -125,267 +156,175 @@ export default function ProductsPage() {
       toast.success(`Deleted ${toDelete.name}`);
       setToDelete(null);
     } catch (err) {
-      toast.error((err as Error).message || "Delete failed");
+      toast.error((err as Error).message || "Couldn't delete it");
     }
   };
 
-  const columns: ColumnDef<AdminProduct>[] = [
-    {
-      id: "product",
-      header: "Product",
-      cell: ({ row }) => (
-        <div>
-          <p className="text-text-primary text-sm font-medium">{row.original.name}</p>
-          <p className="text-text-tertiary text-xs">{row.original.brand}</p>
-          {row.original.hasColors && (
-            <p className="flex items-center gap-1 mt-1 text-text-tertiary text-xs">
-              {row.original.variants.slice(0, 6).map((v) => (
-                <span
-                  key={v.id ?? v.value}
-                  title={`${v.value}: ${v.stock} in stock`}
-                  className="w-3 h-3 rounded-full border border-black/10"
-                  style={{ backgroundColor: v.colorHex ?? "#8A8F9C" }}
-                />
-              ))}
-              <span className="ml-0.5">
-                {row.original.variants.length} {row.original.variants.length === 1 ? "colour" : "colours"}
-              </span>
-            </p>
-          )}
-        </div>
-      ),
-    },
-    {
-      accessorKey: "sku",
-      header: "SKU",
-      cell: ({ row }) => (
-        <span className="text-text-tertiary text-xs font-mono">{row.original.sku ?? "—"}</span>
-      ),
-    },
-    {
-      accessorKey: "category",
-      header: "Category",
-      cell: ({ row }) => (
-        <span className="text-text-secondary text-sm">{row.original.category}</span>
-      ),
-    },
-    {
-      accessorKey: "mrp",
-      header: "MRP",
-      cell: ({ row }) => (
-        <span className="text-text-tertiary text-sm line-through">{formatINR(row.original.mrp)}</span>
-      ),
-    },
-    {
-      accessorKey: "salePrice",
-      header: "Sale Price",
-      cell: ({ row }) => (
-        <span className="text-text-primary font-semibold text-sm">{formatINR(row.original.salePrice)}</span>
-      ),
-    },
-    {
-      accessorKey: "stock",
-      header: "Stock",
-      cell: ({ row }) => (
-        <StockBadge stock={row.original.stock} threshold={row.original.lowStockThreshold} />
-      ),
-    },
-    {
-      accessorKey: "status",
-      header: "Status",
-      size: 130,
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2 min-w-[110px]">
-          <StatusToggle product={row.original} disabled={!canWrite} />
-          <span className="text-xs text-text-secondary whitespace-nowrap">{row.original.status}</span>
-        </div>
-      ),
-    },
-    {
-      id: "actions",
-      header: "Actions",
-      enableSorting: false,
-      cell: ({ row }) => (
-        <div className="flex items-center gap-1">
-          <Link href={`/products/${row.original.id}`} onClick={(e) => e.stopPropagation()}>
-            <button className="text-text-tertiary hover:text-primary transition-colors p-1.5 rounded" title={canWrite ? "Edit" : "View"}>
-              <Edit className="w-4 h-4" />
-            </button>
-          </Link>
-          {canWrite && (
-            <button
-              onClick={() => handleDuplicate(row.original)}
-              disabled={duplicate.isPending}
-              className="text-text-tertiary hover:text-accent transition-colors p-1.5 rounded disabled:opacity-40"
-              title="Duplicate as a hidden draft"
-            >
-              <Copy className="w-4 h-4" />
-            </button>
-          )}
-          {canDelete && (
-            <button
-              onClick={() => setToDelete(row.original)}
-              className="text-text-tertiary hover:text-error transition-colors p-1.5 rounded"
-              title="Delete"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-      ),
-    },
-  ];
+  const low = lowStock.data ?? [];
+  const filtering = Boolean(search.trim()) || categoryFilter !== "All" || statusFilter !== "All";
+  const select =
+    "bg-surface border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary flex-1 sm:flex-none min-w-0";
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-4 -mt-2">
-        <p className="text-text-secondary text-[12.5px]">
-          {products.isLoading
-            ? "Loading…"
-            : `Showing ${rows.length} of ${meta?.total ?? rows.length} products`}
-        </p>
-        <div className="flex gap-2">
-          <button
-            onClick={handleDownloadTemplate}
-            className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2"
-            title="Download the CSV template for adding products in bulk"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            Template
-          </button>
-          <button
-            onClick={async () => {
-              setExporting(true);
-              await handleExport();
-              setExporting(false);
-            }}
-            disabled={exporting}
-            className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2 disabled:opacity-50"
-            title="Download the products matching the filters as CSV (same columns as the template)"
-          >
-            {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-            Export CSV
-          </button>
-          {canWrite && (
-            <button
-              onClick={() => setImportOpen(true)}
-              className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant transition-colors flex items-center gap-2"
-              title="Add or update products from a CSV file, with pictures"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Import CSV
-            </button>
-          )}
-          {canWrite && (
-          <Link href="/products/new">
-            <button className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 transition-colors flex items-center gap-2">
-              <Plus className="w-3.5 h-3.5" />
-              Add New Product
-            </button>
-          </Link>
-          )}
-        </div>
-      </div>
-
-      {!lowStock.isLoading && (lowStock.data ?? []).length > 0 && (
-        <div className="mb-4 flex items-center gap-3 bg-warning-surface rounded-input border-l-4 border-warning px-4 py-3">
-          <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0" />
-          <p className="text-text-primary text-sm flex-1">
-            <strong>
-              {(lowStock.data ?? []).length === 1
-                ? "1 product needs restocking"
-                : `${(lowStock.data ?? []).length} products need restocking`}
-            </strong>{" "}
-            —{" "}
-            {(lowStock.data ?? []).slice(0, 3).map((p) => `${p.name} (${p.stock} left)`).join(", ")}
-            {(lowStock.data ?? []).length > 3 ? "…" : ""}
-          </p>
-          <Link href="/inventory" className="text-accent-dark font-medium text-xs flex-shrink-0">
-            View Low Stock →
-          </Link>
-        </div>
-      )}
-
-      <div className="bg-surface rounded-card shadow-card p-3 mb-4 flex items-center gap-3">
+    <div className="space-y-4">
+      <div className="flex items-center gap-2 flex-wrap">
         <SearchInput
-          placeholder="Search by name, brand, SKU…"
+          placeholder="Search by name or brand"
           value={search}
           onChange={(v) => {
             setSearch(v);
             setPage(1);
           }}
-          width="flex-1"
+          width="w-full sm:w-auto sm:flex-1 sm:min-w-[200px]"
         />
+        {canWrite && (
+          <Link
+            href="/products/new"
+            className="order-first sm:order-none w-full sm:w-auto bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-5 transition-colors inline-flex items-center justify-center gap-2"
+          >
+            <Plus className="w-4 h-4" />
+            Add a product
+          </Link>
+        )}
         <select
+          aria-label="Category"
           value={categoryFilter}
           onChange={(e) => {
             setCategoryFilter(e.target.value);
             setPage(1);
           }}
-          className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary font-normal"
+          className={select}
         >
-          <option value="All">All Categories</option>
+          <option value="All">All categories</option>
           {(categories.data ?? []).map((c) => (
             <option key={c.id} value={c.name}>{c.name}</option>
           ))}
         </select>
         <select
+          aria-label="Which products"
           value={statusFilter}
           onChange={(e) => {
             setStatusFilter(e.target.value as typeof statusFilter);
             setPage(1);
           }}
-          className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary font-normal"
+          className={select}
         >
-          <option value="All">All Status</option>
-          <option value="Active">Active</option>
-          <option value="Draft">Draft</option>
-          <option value="Out of Stock">Out of Stock</option>
+          <option value="All">All products</option>
+          <option value="Active">In the app</option>
+          <option value="Draft">Hidden</option>
+          <option value="Out of Stock">Sold out</option>
         </select>
+        <MoreMenu
+          name="Work with Excel"
+          label="Excel"
+          icon={FileSpreadsheet}
+          items={[
+            {
+              label: "Download products",
+              hint: filtering ? "The ones shown here" : "All of them, to open in Excel",
+              icon: Download,
+              disabled: exporting,
+              onClick: async () => {
+                setExporting(true);
+                await handleExport();
+                setExporting(false);
+              },
+            },
+            ...(canWrite
+              ? [
+                  { label: "Add many from a file", hint: "Also changes prices and stock", icon: Upload, onClick: () => setImportOpen(true) },
+                  { label: "Empty file to fill in", icon: FileSpreadsheet, onClick: handleDownloadTemplate },
+                ]
+              : []),
+          ]}
+        />
       </div>
 
-      <div className="bg-surface rounded-card shadow-card overflow-hidden">
-        {products.isLoading && rows.length === 0 ? (
-          <div className="py-16 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
+      {low.length > 0 && !filtering && (
+        <Link
+          href="/inventory?status=Low%20Stock"
+          className="flex items-center gap-3 bg-warning-surface rounded-card px-4 min-h-14 py-2 hover:bg-accent-light transition-colors"
+        >
+          <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0" />
+          <span className="text-text-primary text-sm flex-1">
+            <strong>{low.length === 1 ? "1 product is running low" : `${low.length} products are running low`}:</strong>{" "}
+            {low.slice(0, 3).map((p) => `${p.name} (${p.stock} left)`).join(", ")}
+            {low.length > 3 ? "…" : ""}
+          </span>
+          <ChevronRight className="w-5 h-5 text-text-tertiary flex-shrink-0" />
+        </Link>
+      )}
+
+      <div className="bg-surface rounded-card shadow-card">
+        {products.isLoading ? (
+          <p className="py-16 text-center text-text-secondary text-sm flex items-center justify-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin" /> Loading products…
-          </div>
+          </p>
+        ) : products.isError ? (
+          <QueryError detail={products.error.message} onRetry={() => products.refetch()} retrying={products.isFetching} />
+        ) : !rows.length ? (
+          <EmptyState
+            title={filtering ? "No product found" : "No products yet"}
+            description={filtering ? "Try fewer letters, or another category." : "Add your first one."}
+          />
         ) : (
           <>
-            <DataTable
-              columns={columns}
-              data={rows}
-              error={products.isError ? products.error : undefined}
-              isLoading={products.isLoading}
-              isRetrying={products.isFetching}
-              onRetry={() => products.refetch()}
-              emptyTitle="No products found"
-              emptyDescription="Try adjusting your search or filters"
-            />
-            {meta && (meta.totalPages ?? 1) > 1 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-divider">
-                <span className="text-xs text-text-tertiary">
-                  Page {meta.page ?? 1} of {meta.totalPages ?? 1} · {meta.total ?? 0} total
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={(meta.page ?? 1) <= 1}
-                    className="px-3 py-1 text-xs rounded-input border border-divider disabled:opacity-40 hover:bg-surface-variant"
-                  >
-                    Prev
-                  </button>
-                  <button
-                    onClick={() => setPage((p) => p + 1)}
-                    disabled={(meta.page ?? 1) >= (meta.totalPages ?? 1)}
-                    className="px-3 py-1 text-xs rounded-input border border-divider disabled:opacity-40 hover:bg-surface-variant"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
+            <p className="px-4 pt-3 text-text-secondary text-sm">
+              {meta?.total ?? rows.length} product{(meta?.total ?? rows.length) === 1 ? "" : "s"}
+            </p>
+            <ul className="divide-y divide-divider">
+              {rows.map((p) => (
+                <li key={p.id} className="flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2 px-4 py-3 hover:bg-surface-variant/30 transition-colors">
+                  <Link href={`/products/${p.id}`} className="flex items-center gap-3 flex-1 min-w-[70%] md:min-w-0 group">
+                    <span className="w-14 h-14 rounded-lg bg-surface-variant flex items-center justify-center overflow-hidden flex-shrink-0">
+                      {p.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={p.imageUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
+                      ) : (
+                        <ImageIcon className="w-5 h-5 text-text-tertiary" />
+                      )}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-text-primary text-[15px] font-semibold leading-snug group-hover:text-accent-dark">{p.name}</span>
+                      <span className="block text-text-secondary text-xs mt-0.5">
+                        {p.brand} · {p.category}
+                      </span>
+                      <ChoicesLine product={p} />
+                    </span>
+                  </Link>
+                  <span className="md:w-28">
+                    <span className="text-text-primary text-base font-semibold">{formatINR(p.salePrice)}</span>
+                    {p.mrp > p.salePrice && <span className="text-text-secondary text-xs line-through ml-1.5">{formatINR(p.mrp)}</span>}
+                  </span>
+                  <span className="md:w-28">
+                    <StockText stock={p.stock} threshold={p.lowStockThreshold} />
+                  </span>
+                  <span className="md:w-32">
+                    <ShownSwitch product={p} disabled={!canWrite} />
+                  </span>
+                  <span className="flex items-center gap-1 ml-auto">
+                    <Link
+                      href={`/products/${p.id}`}
+                      className="h-11 px-4 inline-flex items-center rounded-button border border-divider text-text-primary text-sm font-medium hover:bg-surface-variant"
+                    >
+                      {canWrite ? "Edit" : "View"}
+                    </Link>
+                    <MoreMenu
+                      name={`More for ${p.name}`}
+                      items={[
+                        ...(canWrite
+                          ? [{ label: "Make a copy", hint: "Quick way to add a similar one", icon: Copy, onClick: () => handleDuplicate(p), disabled: duplicate.isPending }]
+                          : []),
+                        ...(canDelete ? [{ label: "Delete", icon: Trash2, danger: true, onClick: () => setToDelete(p) }] : []),
+                      ]}
+                    />
+                  </span>
+                </li>
+              ))}
+            </ul>
           </>
         )}
+        <Pager meta={meta} onPage={setPage} />
       </div>
 
       <ProductImportModal
@@ -405,6 +344,7 @@ export default function ProductsPage() {
         onConfirm={handleDelete}
         itemName={toDelete?.name ?? ""}
         itemType="product"
+        hint="Not selling it for now? Turn off its switch instead: it is hidden from the app, and you can show it again later."
       />
     </div>
   );

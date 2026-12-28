@@ -11,6 +11,24 @@ export function formatDate(date: Date | string | null | undefined): string {
   });
 }
 
+/** "Today, 6:13 pm", "Yesterday, 4:00 pm", "26 Dec, 3:15 pm": when it happened, as people say it. */
+export function formatWhen(date: string | null | undefined, now: Date = new Date()): string {
+  if (!date) return "—";
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return "—";
+  const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const daysAgo = Math.round((day(now) - day(d)) / 86_400_000);
+  if (daysAgo === 0) return `Today, ${time}`;
+  if (daysAgo === 1) return `Yesterday, ${time}`;
+  const label = d.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+  return `${label}, ${time}`;
+}
+
 /**
  * The first (or last) instant of a local calendar day, as an ISO timestamp.
  * Date inputs give "yyyy-mm-dd"; sent as-is the server reads that as midnight

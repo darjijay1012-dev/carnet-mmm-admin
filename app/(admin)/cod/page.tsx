@@ -21,9 +21,9 @@ import { formatINR } from "@/lib/utils/currency";
 import { formatDate } from "@/lib/utils/date";
 
 function CodStatusChip({ status }: { status: CodStatus }) {
-  if (status === "Collected") return <StatusChip status="Captured" />;
-  if (status === "Failed") return <StatusChip status="Failed" />;
-  return <StatusChip status="Pending" />;
+  if (status === "Collected") return <StatusChip status="Collected" />;
+  if (status === "Failed") return <StatusChip status="Not collected" />;
+  return <StatusChip status="To collect" />;
 }
 
 function RowActions({ row, canWrite }: { row: CodOrderRow; canWrite: boolean }) {
@@ -40,16 +40,16 @@ function RowActions({ row, canWrite }: { row: CodOrderRow; canWrite: boolean }) 
         onClick={async () => {
           try {
             await retry.mutateAsync(row.id);
-            toast.success(`${row.orderNumber} moved back to pending`);
+            toast.success(`${row.orderNumber}: to collect again`);
           } catch (err) {
-            toast.error((err as Error).message || "Couldn't retry this collection");
+            toast.error((err as Error).message || "Couldn't save. Try again.");
           }
         }}
         disabled={retry.isPending}
-        className="text-primary font-medium text-xs rounded-button h-8 px-3 border border-divider hover:bg-surface-variant flex items-center gap-1 disabled:opacity-50"
+        className="text-primary font-medium text-xs rounded-button h-11 px-3 border border-divider hover:bg-surface-variant flex items-center gap-1 disabled:opacity-50"
       >
         <RotateCcw className="w-3.5 h-3.5" />
-        {retry.isPending ? "Saving…" : "Retry"}
+        {retry.isPending ? "Saving…" : "Try again"}
       </button>
     );
   }
@@ -61,10 +61,10 @@ function RowActions({ row, canWrite }: { row: CodOrderRow; canWrite: boolean }) 
           setAmount(String(row.total));
           setConfirming(true);
         }}
-        className="bg-success/10 text-success font-medium text-xs rounded-button h-8 px-3 hover:bg-success/20 flex items-center gap-1"
+        className="bg-success/10 text-success font-medium text-xs rounded-button h-11 px-3 hover:bg-success/20 flex items-center gap-1"
       >
         <CheckCircle className="w-3.5 h-3.5" />
-        Mark Collected
+        I have the cash
       </button>
     );
   }
@@ -73,15 +73,15 @@ function RowActions({ row, canWrite }: { row: CodOrderRow; canWrite: boolean }) 
   const valid = amount.trim() !== "" && Number.isFinite(value) && value > 0;
   const submit = async () => {
     if (!valid) {
-      toast.error("Enter the amount collected (more than ₹0)");
+      toast.error("Type how much cash you got");
       return;
     }
     try {
       await mark.mutateAsync({ orderId: row.id, amount: Math.round(value * 100) / 100 });
-      toast.success(`${row.orderNumber} marked collected`);
+      toast.success(`${row.orderNumber}: cash saved`);
       setConfirming(false);
     } catch (err) {
-      toast.error((err as Error).message || "Couldn't mark this order collected");
+      toast.error((err as Error).message || "Couldn't save. Try again.");
     }
   };
 
@@ -108,9 +108,9 @@ function RowActions({ row, canWrite }: { row: CodOrderRow; canWrite: boolean }) 
       <button
         type="submit"
         disabled={mark.isPending || !valid}
-        className="bg-success text-white font-medium text-xs rounded-button h-8 px-3 disabled:opacity-50"
+        className="bg-success text-white font-medium text-xs rounded-button h-11 px-3 disabled:opacity-50"
       >
-        {mark.isPending ? "Saving…" : "Confirm"}
+        {mark.isPending ? "Saving…" : "Save"}
       </button>
       <button
         type="button"
@@ -196,7 +196,7 @@ export default function CodPage() {
     },
     {
       accessorKey: "agent",
-      header: "Agent",
+      header: "Delivery person",
       cell: ({ row }) => (
         <span className="text-text-secondary text-sm">{row.original.agent ?? "—"}</span>
       ),
@@ -208,7 +208,7 @@ export default function CodPage() {
     },
     {
       accessorKey: "collectedAt",
-      header: "Collected",
+      header: "Cash you got",
       cell: ({ row }) =>
         row.original.status === "Collected" ? (
           <span className="text-text-secondary text-sm">
@@ -229,31 +229,31 @@ export default function CodPage() {
 
   return (
     <div>
-      <div className="grid grid-cols-4 gap-4 mb-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
         <KpiCard
-          label="Pending Collection"
+          label="Cash to collect"
           value={summary.isLoading ? "…" : formatINR(summary.data?.pendingCollection ?? 0)}
           icon={AlertCircle}
           color="#F59E0B"
         />
         <KpiCard
-          label="COD Orders Today"
+          label="Cash orders today"
           value={
             summary.isLoading
               ? "…"
-              : `${summary.data?.codOrdersToday ?? 0} · ${summary.data?.conversionRate ?? 0}% collected`
+              : String(summary.data?.codOrdersToday ?? 0)
           }
           icon={Banknote}
           color="#E8A020"
         />
         <KpiCard
-          label="Cash Collected Today"
+          label="Got today"
           value={summary.isLoading ? "…" : formatINR(summary.data?.cashCollectedToday ?? 0)}
           icon={CheckCircle}
           color="#2D9B4E"
         />
         <KpiCard
-          label="Collected This Month"
+          label="Got this month"
           value={summary.isLoading ? "…" : formatINR(summary.data?.thisMonth ?? 0)}
           icon={TrendingUp}
           color="#1C2951"
@@ -262,7 +262,7 @@ export default function CodPage() {
 
       <div className="bg-surface rounded-card shadow-card p-3 mb-4 flex items-center gap-3 flex-wrap">
         <SearchInput
-          placeholder="Search order or customer…"
+          placeholder="Search by order number, customer or town"
           value={search}
           onChange={(v) => {
             setSearch(v);
@@ -276,19 +276,19 @@ export default function CodPage() {
             setStatus(e.target.value as CodStatus | "all");
             setPage(1);
           }}
-          className="bg-surface border border-divider rounded-input h-9 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
+          className="bg-surface border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary"
         >
           <option value="all">All</option>
-          <option value="Pending">Pending</option>
-          <option value="Collected">Collected</option>
-          <option value="Failed">Failed</option>
+          <option value="Pending">To collect</option>
+          <option value="Collected">I have the cash</option>
+          <option value="Failed">Not collected</option>
         </select>
       </div>
 
       <div className="bg-surface rounded-card shadow-card overflow-hidden">
         {isLoading && rows.length === 0 ? (
           <div className="py-16 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" /> Loading COD orders…
+            <Loader2 className="w-4 h-4 animate-spin" /> Loading…
           </div>
         ) : (
           <>
@@ -299,8 +299,7 @@ export default function CodPage() {
               onRetry={() => refetch()}
               columns={columns}
               data={rows}
-              emptyTitle="No COD orders"
-              emptyDescription="Adjust the filters or check back later"
+              emptyTitle="No cash orders here"
             />
             {meta && (meta.totalPages ?? 1) > 1 && (
               <div className="flex items-center justify-between px-4 py-3 border-t border-divider">

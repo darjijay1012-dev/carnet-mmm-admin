@@ -13,7 +13,7 @@ import {
   ComposedChart,
   Legend,
 } from "recharts";
-import { formatINR } from "@/lib/utils/currency";
+import { formatINR, shortINR } from "@/lib/utils/currency";
 
 interface DataPoint {
   date: string;
@@ -72,7 +72,7 @@ export function RevenueLineChart({ data, period = "7D", onPeriodChange, showComp
           <ComposedChart data={data} margin={{ top: 5, right: 5, left: -10, bottom: 0 }}>
             <CartesianGrid strokeDasharray="4 4" stroke="#E8E9ED" vertical={false} />
             <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#9298A8" }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fontSize: 11, fill: "#9298A8" }} axisLine={false} tickLine={false} tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`} />
+            <YAxis tick={{ fontSize: 11, fill: "#9298A8" }} axisLine={false} tickLine={false} tickFormatter={shortINR} />
             <Tooltip content={<CustomTooltip />} />
             <defs>
               <linearGradient id="goldFill" x1="0" y1="0" x2="0" y2="1">
@@ -93,9 +93,9 @@ export function RevenueLineChart({ data, period = "7D", onPeriodChange, showComp
             </defs>
             <CartesianGrid strokeDasharray="4 4" stroke="#E8E9ED" vertical={false} />
             <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#9298A8" }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fontSize: 11, fill: "#9298A8" }} axisLine={false} tickLine={false} tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`} />
+            <YAxis tick={{ fontSize: 11, fill: "#9298A8" }} axisLine={false} tickLine={false} tickFormatter={shortINR} />
             <Tooltip content={<CustomTooltip />} />
-            <Area type="monotone" dataKey="revenue" stroke="#E8A020" strokeWidth={2.5} fill="url(#goldFillSingle)" name="Revenue" dot={false} activeDot={{ r: 4, fill: "#E8A020" }} />
+            <Area type="monotone" dataKey="revenue" stroke="#E8A020" strokeWidth={2.5} fill="url(#goldFillSingle)" name="Sales" dot={false} activeDot={{ r: 4, fill: "#E8A020" }} />
           </AreaChart>
         )}
       </ResponsiveContainer>

@@ -27,9 +27,9 @@ function ZoneToggle({ zone, disabled }: { zone: DeliveryZone; disabled?: boolean
   const onClick = async () => {
     try {
       await update.mutateAsync({ active: !zone.active });
-      toast.success(`Zone ${zone.letter} ${zone.active ? "turned off" : "turned on"}`);
+      toast.success(`${zone.name}: ${zone.active ? "off" : "on"}`);
     } catch (err) {
-      toast.error((err as Error).message || "Couldn't update the zone");
+      toast.error((err as Error).message || "Couldn't save. Try again.");
     }
   };
   return (
@@ -159,16 +159,16 @@ function ZoneModal({
     try {
       if (editing) {
         await update.mutateAsync(draft);
-        toast.success("Zone updated");
+        toast.success("Saved");
       } else {
         await create.mutateAsync(draft);
-        toast.success("Zone created");
+        toast.success("Area added");
       }
       onClose();
     } catch (err) {
       const e = err as ApiError;
       if (e.field) setErrors({ [e.field.split(".")[0]]: e.message });
-      toast.error(e.message || "Couldn't save the zone");
+      toast.error(e.message || "Couldn't save. Try again.");
     }
   };
 
@@ -211,7 +211,7 @@ function ZoneModal({
           if (!busy) void handleSave();
         }}
       >
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
               Letter (A, B, …) <span className="text-error">*</span>
@@ -240,7 +240,7 @@ function ZoneModal({
         </div>
         <div>
           <label className="block text-xs font-medium text-text-secondary mb-1.5">
-            Coverage (description)
+            Which places? (for you to remember)
           </label>
           <input
             value={coverage}
@@ -266,7 +266,7 @@ function ZoneModal({
             <p className="text-xs text-text-tertiary mt-1">{parsePincodes(pincodes).valid.length} pincodes</p>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
               Delivery time <span className="text-error">*</span>
@@ -334,8 +334,8 @@ function ZoneModal({
           )}
         </div>
         <label className="flex items-center justify-between cursor-pointer pt-2 border-t border-divider">
-          <span className="text-sm font-medium text-text-primary">Active</span>
-          <Switch checked={active} onChange={setActive} label="Active" />
+          <span className="text-sm font-medium text-text-primary">Deliver here</span>
+          <Switch checked={active} onChange={setActive} label="Deliver here" />
         </label>
       </form>
     </ModalWrapper>
@@ -354,7 +354,7 @@ function PincodeChecker() {
     try {
       await check.mutateAsync(pincode);
     } catch (err) {
-      toast.error((err as Error).message || "Lookup failed");
+      toast.error((err as Error).message || "Couldn't check it");
     }
   };
 
@@ -364,10 +364,10 @@ function PincodeChecker() {
     <div className="bg-surface rounded-card shadow-card p-5">
       <h3 className="text-text-primary font-semibold text-base mb-3 flex items-center gap-2">
         <Search className="w-4 h-4 text-text-secondary" />
-        Check Pincode
+        Do we deliver there?
       </h3>
       <p className="text-xs text-text-tertiary mb-3">
-        See whether we deliver to a pincode, which zone it falls in, and what the customer pays.
+        Type a pincode to see if you deliver there and what the customer pays.
       </p>
       <form
         className="flex gap-2"
@@ -454,10 +454,10 @@ export default function ZonesPage() {
     if (!toDelete) return;
     try {
       await remove.mutateAsync(toDelete.id);
-      toast.success(`Deleted zone ${toDelete.letter}`);
+      toast.success("Deleted");
       setToDelete(null);
     } catch (err) {
-      toast.error((err as Error).message || "Delete failed");
+      toast.error((err as Error).message || "Couldn't delete it");
     }
   };
 
@@ -473,16 +473,16 @@ export default function ZonesPage() {
               setEditing(null);
               setModalOpen(true);
             }}
-            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 flex items-center gap-2"
+            className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 flex items-center gap-2"
           >
             <Plus className="w-3.5 h-3.5" />
-            Add Zone
+            Add an area
           </button>
         )}
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
-        <div className="col-span-2 space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 space-y-3">
           {zones.isLoading ? (
             <div className="py-16 text-center text-text-tertiary text-sm flex items-center justify-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" /> Loading zones…
@@ -494,14 +494,14 @@ export default function ZonesPage() {
               </p>
               <button
                 onClick={() => zones.refetch()}
-                className="border border-divider text-text-primary text-sm rounded-button h-9 px-4 hover:bg-surface-variant"
+                className="border border-divider text-text-primary text-sm rounded-button h-11 px-4 hover:bg-surface-variant"
               >
                 Try again
               </button>
             </div>
           ) : list.length === 0 ? (
             <div className="bg-surface rounded-card shadow-card p-12">
-              <EmptyState icon={MapPin} title="No delivery zones yet" />
+              <EmptyState icon={MapPin} title="No delivery areas yet" description="Add one to set its delivery charge and how long it takes." />
             </div>
           ) : (
             list.map((z) => (
@@ -523,7 +523,7 @@ export default function ZonesPage() {
                   <p className="text-xs text-text-tertiary mt-0.5 truncate">
                     {z.coverage || `${z.pincodes.length} pincodes`}
                   </p>
-                  <div className="flex items-center gap-3 mt-1.5 text-[11px] text-text-secondary">
+                  <div className="flex items-center gap-3 mt-1.5 text-xs text-text-secondary">
                     <span>{formatDeliveryDays(z.deliveryDays)}</span>
                     {z.freeAbove === "Always Free" ? (
                       <span className="text-success">Free delivery</span>

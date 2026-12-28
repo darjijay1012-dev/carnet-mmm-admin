@@ -31,9 +31,9 @@ const PAGE_SIZE = 20;
 type StatusFilter = "all" | "active" | "disabled";
 
 const selectCls =
-  "bg-surface-variant border border-divider rounded-input h-10 px-3 text-sm text-text-primary focus:outline-none focus:border-primary";
+  "bg-surface-variant border border-divider rounded-input h-11 px-3 text-sm text-text-primary focus:outline-none focus:border-primary";
 const iconBtn =
-  "p-1.5 rounded-lg text-text-tertiary transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+  "w-11 h-11 inline-flex items-center justify-center rounded-lg text-text-secondary transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
 
 function useDebounced<T>(value: T, ms = 300): T {
   const [v, setV] = useState(value);
@@ -56,14 +56,14 @@ function NotAllowed() {
     <div className="bg-surface rounded-card shadow-card">
       <EmptyState
         icon={ShieldAlert}
-        title="Only Super Admins can manage admin users"
-        description="Ask a Super Admin if you need another admin added or your own access changed."
+        title="Only the owner can manage staff logins"
+        description="Ask the owner to add someone or to change what you can do."
         action={
           <Link
             href="/dashboard"
-            className="inline-flex items-center border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant"
+            className="inline-flex items-center border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant"
           >
-            Back to dashboard
+            Back to home
           </Link>
         }
       />
@@ -125,7 +125,7 @@ export default function AdminUsersPage() {
         next ? `${user.name} activated` : `${user.name} deactivated and signed out`,
       );
     } catch (err) {
-      toast.error((err as Error).message || "Couldn't change status");
+      toast.error((err as Error).message || "Couldn't save. Try again.");
     }
   };
 
@@ -133,15 +133,15 @@ export default function AdminUsersPage() {
     try {
       const res = await resend.mutateAsync(user.id);
       if (res.emailSent) {
-        toast.success(`Invite re-sent to ${user.email}`);
+        toast.success(`Invitation sent again to ${user.email}`);
       } else if (res.inviteLink) {
-        toast.error("Email couldn't be sent — share the link manually");
+        toast.error("The email didn't go. Send them the link yourself.");
         setInviteShare({ name: user.name, link: res.inviteLink });
       } else {
-        toast.error("Invite could not be sent");
+        toast.error("Couldn't send the invitation");
       }
     } catch (err) {
-      toast.error((err as Error).message || "Couldn't resend invite");
+      toast.error((err as Error).message || "Couldn't send the invitation");
     }
   };
 
@@ -151,7 +151,7 @@ export default function AdminUsersPage() {
       toast.success(`${user.name} deleted`);
       if (rows.length === 1 && page > 1) setPage((p) => p - 1);
     } catch (err) {
-      toast.error((err as Error).message || "Couldn't delete admin");
+      toast.error((err as Error).message || "Couldn't delete the login");
     }
   };
 
@@ -169,10 +169,10 @@ export default function AdminUsersPage() {
         </p>
         <button
           onClick={openCreate}
-          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-10 px-4 flex items-center gap-2"
+          className="bg-accent hover:bg-accent-dark text-text-primary font-semibold text-sm rounded-button h-11 px-4 flex items-center gap-2"
         >
           <Plus className="w-3.5 h-3.5" />
-          Add Admin
+          Add a person
         </button>
       </div>
 
@@ -203,9 +203,9 @@ export default function AdminUsersPage() {
             onChange={(e) => setStatus(e.target.value as StatusFilter)}
             className={selectCls}
           >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="disabled">Disabled</option>
+            <option value="all">Everyone</option>
+            <option value="active">Can sign in</option>
+            <option value="disabled">Can't sign in</option>
           </select>
         </div>
 
@@ -215,12 +215,12 @@ export default function AdminUsersPage() {
           </div>
         ) : users.isError ? (
           <EmptyState
-            title="Couldn't load admin users"
+            title="Couldn't load the staff logins"
             description={(users.error as Error).message}
             action={
               <button
                 onClick={() => users.refetch()}
-                className="border border-divider text-text-secondary font-medium text-sm rounded-button h-10 px-4 hover:bg-surface-variant"
+                className="border border-divider text-text-secondary font-medium text-sm rounded-button h-11 px-4 hover:bg-surface-variant"
               >
                 Retry
               </button>
@@ -286,7 +286,7 @@ export default function AdminUsersPage() {
                             <p className="text-text-primary font-medium text-sm truncate">
                               {user.name}
                               {isSelf && (
-                                <span className="ml-2 text-[11px] font-medium text-text-tertiary">
+                                <span className="ml-2 text-xs font-medium text-text-tertiary">
                                   (you)
                                 </span>
                               )}
@@ -307,8 +307,8 @@ export default function AdminUsersPage() {
                             {user.role}
                           </span>
                           {user.customPermissions && (
-                            <span className="text-[11px] text-accent-dark font-medium">
-                              Custom permissions
+                            <span className="text-xs text-accent-dark font-medium">
+                              Own set of permissions
                             </span>
                           )}
                         </div>
@@ -326,7 +326,7 @@ export default function AdminUsersPage() {
                           </span>
                           {user.invitePending && (
                             <span className="inline-flex px-2.5 py-1 rounded-pill text-xs font-medium bg-warning-surface text-accent-dark">
-                              Invite pending
+                              Not joined yet
                             </span>
                           )}
                         </div>
@@ -349,7 +349,7 @@ export default function AdminUsersPage() {
                               onClick={() => onResend(user)}
                               disabled={resendingThis}
                               className={`${iconBtn} hover:bg-primary-surface hover:text-primary`}
-                              title="Resend invite"
+                              title="Send the invitation again"
                               aria-label={`Resend invite to ${user.name}`}
                             >
                               {resendingThis ? (
@@ -437,7 +437,7 @@ export default function AdminUsersPage() {
         <ModalWrapper
           open
           onClose={() => setInviteShare(null)}
-          title="Share invite link"
+          title="Send them this link"
           width="max-w-lg"
         >
           <div className="space-y-3">
