@@ -88,6 +88,10 @@ export interface AdminProduct {
   newArrival: boolean;
   imageUrl?: string | null;
   images: string[];
+  /** Colour behind the photo on the colourful product page; null = automatic. */
+  backdrop?: string | null;
+  /** The automatic one. Not sent by an older backend. */
+  autoBackdrop?: string;
   tags: string[];
   slug: string;
   /** book, pen, paper, art, other: which choices the form offers. */
@@ -195,12 +199,21 @@ export interface ProductDraft {
   newArrival?: boolean;
   imageUrl?: string;
   images?: string[];
+  backdrop?: string | null;
   tags?: string[];
   kind?: string | null;
   optionGroups?: AdminOptionGroup[];
   textFields?: AdminTextField[];
   variants?: AdminProductVariant[];
 }
+
+/** The photo a product is listed with, as a file whose colours can be read. */
+export async function productPhoto(id: string): Promise<Blob> {
+  return (await api().get<Blob>(`/admin/products/${id}/photo`, { responseType: "blob", timeout: 30_000 })).data;
+}
+
+export const saveBackdrops = (items: { id: string; backdrop: string }[]) =>
+  patch<{ matched: number }>("/admin/products/backdrops", { items });
 
 export function useCreateProduct() {
   const qc = useQueryClient();

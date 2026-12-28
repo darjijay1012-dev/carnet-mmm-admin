@@ -56,7 +56,7 @@ const PAGES: Record<string, [title: string, about: string]> = {
   "/cod": ["Cash on delivery", "Cash to collect, and cash you have"],
   "/coupons": ["Coupons", "Codes that give a discount"],
   "/notifications": ["Send a message", "It pops up on customers' phones"],
-  "/banners": ["App banners", "The big pictures on the app's home page"],
+  "/banners": ["App look", "How the app's home page and product page look"],
   "/automation": ["Automatic messages", "Sent by themselves, without you doing anything"],
   "/zones": ["Delivery areas", "Where you deliver and what it costs"],
   "/settings": ["Shop settings", "Your shop's details, payments, delivery and tax"],

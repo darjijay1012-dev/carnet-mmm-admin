@@ -1,6 +1,5 @@
 "use client";
 
-import { ImageIcon } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -18,6 +17,7 @@ import {
 } from "@/lib/utils/product-choices";
 import { cn } from "@/lib/utils/cn";
 import { formatINR } from "@/lib/utils/currency";
+import { PhotoStage } from "@/components/features/app-look/looks";
 import { PickView, WriteView } from "./pick-view";
 
 interface AppPreviewProps {
@@ -31,13 +31,15 @@ interface AppPreviewProps {
   by: PriceBy;
   base: Price;
   prices: Record<string, Price>;
+  /** The colour behind the photo; null = the plain photo. */
+  backdrop: string | null;
 }
 
 /**
  * The product page as the customer will see it, filled in as the form is. The
  * choices can be tapped, so the owner sees what each one does.
  */
-export function AppPreview({ name, brand, images, groups, texts, cells, plainStock, by, base, prices }: AppPreviewProps) {
+export function AppPreview({ name, brand, images, groups, texts, cells, plainStock, by, base, prices, backdrop }: AppPreviewProps) {
   const [tapped, setTapped] = useState<Options>({});
   const shown = chosen(groups);
   const toChoose = shown.filter((g) => g.values.length > 1);
@@ -52,7 +54,8 @@ export function AppPreview({ name, brand, images, groups, texts, cells, plainSto
   );
   const colours = shown.find((g) => g.key === "color")?.values ?? [];
   const design = shown.filter((g) => g.key !== "color").map((g) => g.values.find((v) => v.value === picked[g.key])?.images[0]).find(Boolean);
-  const photo = (colours.length > 1 ? colours.find((c) => c.value === picked.color)?.images[0] : undefined) ?? design ?? images[0] ?? null;
+  const ofColour = colours.length > 1 ? (colours.find((c) => c.value === picked.color)?.images ?? []) : [];
+  const photos = ofColour.length ? ofColour : [...(design ? [design] : []), ...images.filter((i) => i !== design)];
   const price = priceFor(by, base, prices, picked);
   const off = percentOff(price);
   const stock = toChoose.length ? cellAt(cells, picked).stock : plainStock || "0";
@@ -64,16 +67,7 @@ export function AppPreview({ name, brand, images, groups, texts, cells, plainSto
 
   return (
     <div aria-label="How it looks in the app" className="rounded-[28px] border-[6px] border-primary bg-surface overflow-hidden shadow-card-md">
-      <div className="aspect-[1/0.92] bg-surface-variant flex items-center justify-center">
-        {photo ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={photo} alt="" className="w-full h-full object-cover" />
-        ) : (
-          <span className="text-text-tertiary text-xs flex flex-col items-center gap-1.5">
-            <ImageIcon className="w-7 h-7" /> Your photo
-          </span>
-        )}
-      </div>
+      <PhotoStage photos={photos} backdrop={backdrop} />
       <div className="p-4">
         <p className={cn("font-semibold text-[17px] leading-snug", name ? "text-text-primary" : "text-text-tertiary")}>
           {name || "Product name"}
